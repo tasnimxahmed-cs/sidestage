@@ -23,7 +23,8 @@ npm run app:build    # makes an installer in target/release/bundle
 
 The first run compiles for a few minutes. Later ones take seconds.
 
-No mixer nearby? Choose **Try it with a demo mixer** on the first screen.
+No mixer nearby? Choose **Try it with a demo mixer** on the first screen, or open a scene or
+preset from X AIR Edit there and edit it.
 
 ## Commands
 
