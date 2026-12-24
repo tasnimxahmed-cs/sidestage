@@ -1,0 +1,16 @@
+[package]
+name = "xair-files"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Reads and writes X AIR Edit scene and channel preset files"
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+xr18-core.workspace = true
+xr18-sim.workspace = true
+
+[lints]
+workspace = true

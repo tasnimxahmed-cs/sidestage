@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/xr18-core", "crates/xr18-sim", "src-tauri"]
+members = ["crates/xair-files", "crates/xr18-core", "crates/xr18-sim", "src-tauri"]
 
 [workspace.package]
 version = "0.1.1"
@@ -8,6 +8,7 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+xair-files = { path = "crates/xair-files" }
 xr18-core = { path = "crates/xr18-core" }
 xr18-sim = { path = "crates/xr18-sim" }
 serde = { version = "1", features = ["derive"] }

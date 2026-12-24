@@ -1,0 +1,12 @@
+/config/name "Beatbox"
+/config/color 1
+/preamp +0.0 OFF OFF ON  45
+/gate ON EXP4 -32.0 30.0 0 25.0 60 SELF
+/gate/filter OFF 3.0 990.9
+/eq ON
+/eq/1 PEQ 65.0 +3.00 1.5
+/eq/2 PEQ 400.0 -4.00 1.5
+/eq/3 PEQ 3k15 +2.00 2.0
+/eq/4 HShv 9k00 +1.50 2.0
+/dyn ON COMP PEAK LIN -22.0 4.0 1 0.00 12 10.0 60 100 SELF OFF
+/dyn/filter OFF 3.0 990.9
