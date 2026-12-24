@@ -18,7 +18,7 @@ pub enum Law {
 }
 
 impl Law {
-    fn unit(self, position: f64) -> f64 {
+    pub(crate) fn unit(self, position: f64) -> f64 {
         let p = position;
         match self {
             Self::Linear { min, max } => min + (max - min) * p,

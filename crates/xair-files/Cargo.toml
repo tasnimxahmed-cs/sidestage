@@ -9,6 +9,7 @@ description = "Reads and writes X AIR Edit scene and channel preset files"
 thiserror.workspace = true
 
 [dev-dependencies]
+tokio.workspace = true
 xr18-core.workspace = true
 xr18-sim.workspace = true
 

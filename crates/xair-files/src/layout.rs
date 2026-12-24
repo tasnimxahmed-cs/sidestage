@@ -53,6 +53,12 @@ impl Layout {
     pub fn field(&self, address: &str) -> Option<(usize, usize)> {
         self.addresses.get(address).copied()
     }
+
+    /// How a parameter is spelled.
+    pub fn format(&self, address: &str) -> Option<Format> {
+        let (node, field) = self.field(address)?;
+        Some(self.nodes[node].fields[field].format)
+    }
 }
 
 /// A complete XR18 scene: 693 lines.

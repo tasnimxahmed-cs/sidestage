@@ -79,6 +79,14 @@ pub enum BuildError {
     Effect { slot: String, kind: String },
 }
 
+/// One value in a file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Entry {
+    pub address: &'static str,
+    pub format: Format,
+    pub value: Value,
+}
+
 #[derive(Debug, Clone)]
 struct Line {
     /// Exactly as read, with its line ending.
@@ -176,18 +184,24 @@ impl Document {
     /// Every value the mixer understands, in file order. Settings of effects that
     /// are not supported yet are left out: see [`Self::unsupported_effects`].
     pub fn values(&self) -> Vec<(&'static str, Value)> {
-        let mut values = Vec::new();
+        self.entries().into_iter().map(|entry| (entry.address, entry.value)).collect()
+    }
+
+    /// The same as [`Self::values`], with how each one is spelled.
+    pub fn entries(&self) -> Vec<Entry> {
+        let mut entries = Vec::new();
         for line in &self.lines {
             let Some(node) = self.node_of(line) else { continue };
             let effect = self.effect(node);
             for (field, span) in node.fields.iter().zip(spans(line.text())) {
                 let word = line.raw[span].trim_start();
-                if let Some(value) = effect.resolve(field.format).and_then(|f| f.parse(word)) {
-                    values.push((field.address.as_str(), value));
+                let Some(format) = effect.resolve(field.format) else { continue };
+                if let Some(value) = format.parse(word) {
+                    entries.push(Entry { address: &field.address, format, value });
                 }
             }
         }
-        values
+        entries
     }
 
     pub fn get(&self, address: &str) -> Option<Value> {

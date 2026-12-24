@@ -16,7 +16,7 @@ use std::time::Duration;
 use serde::Serialize;
 use thiserror::Error;
 use tokio::net::UdpSocket;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, MissedTickBehavior, interval, timeout};
 
 use crate::discovery::MixerInfo;
@@ -86,6 +86,16 @@ pub enum SessionError {
 enum Command {
     Set(String, Value),
     Resync,
+    State(oneshot::Sender<MixerState>),
+}
+
+/// Everything known about the mixer at one moment.
+#[derive(Debug, Clone)]
+pub struct MixerState {
+    pub values: HashMap<String, Value>,
+    /// False while the mixer is still being read, for example after a snapshot was
+    /// loaded. Some values are then missing or old.
+    pub complete: bool,
 }
 
 /// Handle to a running session. Dropping it closes the connection.
@@ -125,6 +135,13 @@ impl Session {
     /// Reads everything from the mixer again.
     pub fn resync(&self) -> Result<(), SessionError> {
         self.send(Command::Resync)
+    }
+
+    /// The mixer's present values, for comparing with a file.
+    pub async fn state(&self) -> Result<MixerState, SessionError> {
+        let (reply, answer) = oneshot::channel();
+        self.send(Command::State(reply))?;
+        answer.await.map_err(|_| SessionError::Offline)
     }
 
     fn send(&self, command: Command) -> Result<(), SessionError> {
@@ -247,6 +264,8 @@ impl Worker {
                 command = commands.recv() => match command {
                     Some(Command::Set(address, value)) => self.on_set(address, value),
                     Some(Command::Resync) => self.read_everything(),
+                    // Nobody is listening if the question was abandoned.
+                    Some(Command::State(reply)) => drop(reply.send(self.state())),
                     None => return,
                 },
                 _ = tick.tick() => {
@@ -267,6 +286,11 @@ impl Worker {
     /// everything here already copes with those.
     fn transmit(&self, message: &Message) {
         let _ = self.socket.try_send(&message.encode());
+    }
+
+    fn state(&self) -> MixerState {
+        let reading = !self.queue.is_empty() || !self.reads.is_empty() || self.resync_at.is_some();
+        MixerState { values: self.known.clone(), complete: self.is_online() && !reading }
     }
 
     fn read_everything(&mut self) {
