@@ -7,15 +7,15 @@ import { Toggle, useEditable } from "./ui/controls";
 import { ChannelView } from "./views/channel";
 import { ConnectView } from "./views/connect";
 import { MixerView } from "./views/mixer";
-import { ScenesView } from "./views/scenes";
+import { SnapshotsView } from "./views/snapshots";
 
 const SOLOS = allStrips.map((strip) => strip.solo);
 
-type View = "mixer" | "channel" | "scenes";
+type View = "mixer" | "channel" | "snapshots";
 const VIEWS: { id: View; label: string }[] = [
   { id: "mixer", label: "Mixer" },
   { id: "channel", label: "Channel" },
-  { id: "scenes", label: "Scenes" },
+  { id: "snapshots", label: "Snapshots" },
 ];
 
 function useTheme() {
@@ -102,7 +102,7 @@ export function App() {
           />
         )}
         {view === "channel" && <ChannelView strip={strip} onPick={setStrip} />}
-        {view === "scenes" && <ScenesView />}
+        {view === "snapshots" && <SnapshotsView />}
       </main>
     </div>
   );

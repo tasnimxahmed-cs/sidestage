@@ -1,27 +1,27 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { mixer, useNumber } from "../lib/store";
-import { sceneName } from "../lib/strips";
+import { snapshotName } from "../lib/strips";
 import { Confirm, useEditable } from "../ui/controls";
 
 const SLOTS = Array.from({ length: 64 }, (_, i) => i + 1);
 
-function useSceneNames(): string[] {
+function useSnapshotNames(): string[] {
   const store = mixer();
   const subscribe = useCallback(
     (listener: () => void) => {
-      const stops = SLOTS.map((slot) => store.subscribe(sceneName(slot), listener));
+      const stops = SLOTS.map((slot) => store.subscribe(snapshotName(slot), listener));
       return () => stops.forEach((stop) => stop());
     },
     [store],
   );
   // Names cannot contain line breaks, so this joins and splits safely.
   return useSyncExternalStore(subscribe, () =>
-    SLOTS.map((slot) => store.get(sceneName(slot)) ?? "").join("\n"),
+    SLOTS.map((slot) => store.get(snapshotName(slot)) ?? "").join("\n"),
   ).split("\n");
 }
 
-export function ScenesView() {
-  const names = useSceneNames();
+export function SnapshotsView() {
+  const names = useSnapshotNames();
   const current = useNumber("/-snap/index");
   const editable = useEditable();
   const [selected, setSelected] = useState<number>();
@@ -43,22 +43,22 @@ export function ScenesView() {
   const visible = showEmpty ? SLOTS : used;
 
   return (
-    <div className="scenes">
-      <div className="scene-stage">
-        <button className="scene-jump" disabled={!editable || !previous} onClick={() => previous && load(previous)}>
+    <div className="snapshots">
+      <div className="snapshot-stage">
+        <button className="snapshot-jump" disabled={!editable || !previous} onClick={() => previous && load(previous)}>
           <span>Previous</span>
           <strong>{previous ? nameOfSlot(previous) : "Start of list"}</strong>
         </button>
-        <div className="scene-now">
+        <div className="snapshot-now">
           <span>Now</span>
-          <strong>{nameOfSlot(current) || "No scene loaded"}</strong>
+          <strong>{nameOfSlot(current) || "No snapshot loaded"}</strong>
         </div>
-        <button className="scene-jump scene-next" disabled={!editable || !next} onClick={() => next && load(next)}>
+        <button className="snapshot-jump snapshot-next" disabled={!editable || !next} onClick={() => next && load(next)}>
           <span>Next</span>
           <strong>{next ? nameOfSlot(next) : "End of list"}</strong>
         </button>
       </div>
-      <div className="scene-bar">
+      <div className="snapshot-bar">
         <label className="check">
           <input type="checkbox" checked={showEmpty} onChange={(event) => setShowEmpty(event.target.checked)} />
           Show empty slots
@@ -75,30 +75,30 @@ export function ScenesView() {
           disabled={!editable || !selected || !nameOfSlot(selected)}
           onClick={() => selected && load(selected)}
         >
-          Load scene
+          Load snapshot
         </button>
       </div>
-      <ol className="scene-list">
+      <ol className="snapshot-list">
         {visible.map((slot) => (
           <li key={slot}>
             <button
-              className="scene"
+              className="snapshot"
               aria-pressed={slot === selected}
               aria-current={slot === current}
               onClick={() => setSelected(slot === selected ? undefined : slot)}
             >
-              <span className="scene-slot">{slot}</span>
-              <span className="scene-name">{nameOfSlot(slot) || "Empty"}</span>
+              <span className="snapshot-slot">{slot}</span>
+              <span className="snapshot-name">{nameOfSlot(slot) || "Empty"}</span>
             </button>
           </li>
         ))}
-        {visible.length === 0 && <li className="scene-none">No saved scenes yet. Show empty slots to save one.</li>}
+        {visible.length === 0 && <li className="snapshot-none">No snapshots yet. Show empty slots to save one.</li>}
       </ol>
       {selected !== undefined && saving !== undefined && (
         <Confirm
           title={nameOfSlot(selected) ? `Replace “${nameOfSlot(selected)}”?` : `Save to slot ${selected}`}
-          action={nameOfSlot(selected) ? "Replace scene" : "Save scene"}
-          onConfirm={() => save(selected, saving.trim() || `Scene ${selected}`)}
+          action={nameOfSlot(selected) ? "Replace snapshot" : "Save snapshot"}
+          onConfirm={() => save(selected, saving.trim() || `Snapshot ${selected}`)}
           onClose={() => setSaving(undefined)}
         >
           <label className="field">

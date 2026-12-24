@@ -19,7 +19,7 @@ export function browserDemo(): Transport {
     emit({ type: "params", values });
   }
 
-  function scene(slot: number): [string, Value][] {
+  function snapshot(slot: number): [string, Value][] {
     const own = saved.get(slot);
     if (own) return own;
     return Array.from({ length: 13 }, (_, i) => i + 1).flatMap((ch): [string, Value][] => {
@@ -91,7 +91,7 @@ export function browserDemo(): Transport {
       if (address === "/-snap/load") {
         const slot = Number(value);
         const name = params.get(`/-snap/${String(slot).padStart(2, "0")}/name`) ?? "";
-        change([...scene(slot), ["/-snap/name", name], ["/-snap/index", slot]]);
+        change([...snapshot(slot), ["/-snap/name", name], ["/-snap/index", slot]]);
       } else if (address === "/-snap/save") {
         const slot = Number(value);
         saved.set(slot, [...params].filter(([key]) => !key.startsWith("/-")));

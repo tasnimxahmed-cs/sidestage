@@ -1033,24 +1033,24 @@ input.readout {
   color: var(--on-accent);
 }
 
-/* ---- Scenes ------------------------------------------------------------------------ */
+/* ---- Snapshots ----------------------------------------------------------------------- */
 
-.scenes {
+.snapshots {
   height: 100%;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.scene-stage {
+.snapshot-stage {
   display: grid;
   grid-template-columns: 1fr 1.3fr 1.5fr;
   gap: 10px;
   min-height: clamp(96px, 24vh, 190px);
 }
 
-.scene-now,
-.scene-jump {
+.snapshot-now,
+.snapshot-jump {
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -1061,7 +1061,7 @@ input.readout {
   text-align: left;
 }
 
-.scene-stage strong {
+.snapshot-stage strong {
   font-size: clamp(1.25rem, 2.7vw, 2.25rem);
   line-height: 1.12;
   font-weight: 700;
@@ -1069,30 +1069,30 @@ input.readout {
   text-overflow: ellipsis;
 }
 
-.scene-jump {
+.snapshot-jump {
   background: var(--surface);
 }
 
-.scene-jump:hover:not(:disabled) {
+.snapshot-jump:hover:not(:disabled) {
   background: var(--raised);
 }
 
-.scene-next:not(:disabled),
-.scene-next:hover:not(:disabled) {
+.snapshot-next:not(:disabled),
+.snapshot-next:hover:not(:disabled) {
   background: var(--accent);
   color: var(--on-accent);
 }
 
-.scene-jump:disabled {
+.snapshot-jump:disabled {
   color: var(--text-quiet);
 }
 
-.scene-now > span,
-.scene-jump:not(.scene-next) > span {
+.snapshot-now > span,
+.snapshot-jump:not(.snapshot-next) > span {
   color: var(--text-quiet);
 }
 
-.scene-bar {
+.snapshot-bar {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1111,7 +1111,7 @@ input.readout {
   accent-color: var(--accent);
 }
 
-.scene-list {
+.snapshot-list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -1125,7 +1125,7 @@ input.readout {
   gap: var(--gap);
 }
 
-.scene {
+.snapshot {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1137,32 +1137,32 @@ input.readout {
   text-align: left;
 }
 
-.scene:hover {
+.snapshot:hover {
   background: var(--raised);
 }
 
-.scene-slot {
+.snapshot-slot {
   min-width: 1.5em;
   color: var(--text-quiet);
   font-variant-numeric: tabular-nums;
 }
 
-.scene-name {
+.snapshot-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.scene[aria-current="true"] {
+.snapshot[aria-current="true"] {
   background: var(--raised);
   font-weight: 650;
 }
 
-.scene[aria-pressed="true"] {
+.snapshot[aria-pressed="true"] {
   box-shadow: inset 0 0 0 3px var(--accent);
 }
 
-.scene-none {
+.snapshot-none {
   grid-column: 1 / -1;
   color: var(--text-quiet);
 }
@@ -1287,7 +1287,7 @@ input.readout {
   .toggle,
   .segment,
   .button,
-  .scene-jump {
+  .snapshot-jump {
     transition: background-color 120ms;
   }
 }
@@ -1320,10 +1320,10 @@ input.readout {
   .channel > .strip {
     display: none;
   }
-  .scene-stage {
+  .snapshot-stage {
     grid-template-columns: 1fr 1fr;
   }
-  .scene-now {
+  .snapshot-now {
     grid-column: 1 / -1;
     order: -1;
   }

@@ -52,7 +52,7 @@ test("nothing moves while the mixer is out of reach", () => {
   expect(store.get(FADER)).toBe(0.9);
 });
 
-test("pending moves go out before a scene is saved", () => {
+test("pending moves go out before a snapshot is saved", () => {
   store.set("/-snap/name", "Closer");
   store.trigger("/-snap/save", 7);
   expect(sent).toEqual([["/-snap/name", "Closer"], ["/-snap/save", 7]]);

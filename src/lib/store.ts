@@ -71,7 +71,7 @@ export class MixerStore {
     setTimeout(() => this.flush(), 8);
   }
 
-  /** Fires an action such as recalling a scene, after any pending changes. */
+  /** Fires an action such as loading a snapshot, after any pending changes. */
   trigger(address: string, value: number) {
     if (!this.editable) return;
     this.flush();

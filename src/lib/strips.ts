@@ -136,5 +136,5 @@ export const canSend = (strip: Strip) => strip.kind === "channel" || strip.kind 
 export const sendLevel = (strip: Strip, send: string) => `${strip.base}/mix/${send}/level`;
 export const nameOf = (strip: Strip) => `${strip.base}/config/name`;
 export const colorOf = (strip: Strip) => `${strip.base}/config/color`;
-export const sceneName = (slot: number) => `/-snap/${pad(slot)}/name`;
+export const snapshotName = (slot: number) => `/-snap/${pad(slot)}/name`;
 export const headamp = (input: number) => `/headamp/${pad(input)}`;

@@ -213,7 +213,7 @@ impl Desk {
     }
 
     async fn recall(&mut self, slot: i32) {
-        let stored = self.snapshots.get(&slot).cloned().unwrap_or_else(|| invented_scene(slot));
+        let stored = self.snapshots.get(&slot).cloned().unwrap_or_else(|| invented_snapshot(slot));
         for (address, value) in stored {
             let differs = self.shared.params().get(&address) != Some(&value);
             if differs {
@@ -342,7 +342,7 @@ const SINGERS: [(&str, i32); 16] = [
     ("", 0),
     ("", 0),
 ];
-const SCENES: [&str; 6] =
+const SNAPSHOT_NAMES: [&str; 6] =
     ["Walk-in", "Opener", "Ballad", "Beatbox solo", "Closer", "Everything muted"];
 
 /// The state the desk powers up with.
@@ -478,11 +478,11 @@ pub fn opening_state() -> Params {
 
     put_file_values(&mut put);
 
-    for (i, name) in SCENES.iter().enumerate() {
+    for (i, name) in SNAPSHOT_NAMES.iter().enumerate() {
         put(format!("/-snap/{:02}/name", i + 1), text(name));
     }
     put("/-snap/index".into(), int(2));
-    put("/-snap/name".into(), text(SCENES[1]));
+    put("/-snap/name".into(), text(SNAPSHOT_NAMES[1]));
     params
 }
 
@@ -529,9 +529,9 @@ fn put_file_values(put: &mut impl FnMut(String, Value)) {
     }
 }
 
-/// Something visibly different for each scene that was never really saved.
-fn invented_scene(slot: i32) -> Params {
-    let mut scene = Params::new();
+/// Something visibly different for each snapshot that was never really saved.
+fn invented_snapshot(slot: i32) -> Params {
+    let mut snapshot = Params::new();
     for ch in 1..=13_i32 {
         let live = match slot {
             1 | 6 => false,
@@ -539,8 +539,8 @@ fn invented_scene(slot: i32) -> Params {
             _ => true,
         };
         let wave = ((ch * slot) as f32 * 0.9).sin() * 0.08;
-        scene.insert(format!("/ch/{ch:02}/mix/on"), Value::Int(i32::from(live)));
-        scene.insert(format!("/ch/{ch:02}/mix/fader"), Value::Float(0.66 + wave));
+        snapshot.insert(format!("/ch/{ch:02}/mix/on"), Value::Int(i32::from(live)));
+        snapshot.insert(format!("/ch/{ch:02}/mix/fader"), Value::Float(0.66 + wave));
     }
-    scene
+    snapshot
 }
