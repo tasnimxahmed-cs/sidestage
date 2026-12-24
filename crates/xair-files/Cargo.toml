@@ -6,6 +6,7 @@ publish.workspace = true
 description = "Reads and writes X AIR Edit scene and channel preset files"
 
 [dependencies]
+serde.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

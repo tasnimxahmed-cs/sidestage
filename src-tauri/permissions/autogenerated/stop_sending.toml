@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-stop-sending"
+description = "Enables the stop_sending command without any pre-configured scope."
+commands.allow = ["stop_sending"]
+
+[[permission]]
+identifier = "deny-stop-sending"
+description = "Denies the stop_sending command without any pre-configured scope."
+commands.deny = ["stop_sending"]

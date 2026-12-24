@@ -1,18 +1,24 @@
 //! The desktop shell: a thin layer that hands the interface's requests to
 //! `xr18-core` and streams events back. No mixer logic belongs here.
 
+mod file_commands;
+mod files;
+
 use std::net::Ipv4Addr;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde::Serializer;
 use tauri::State;
 use tauri::ipc::Channel;
+use tauri::{Manager, WindowEvent};
 use xr18_core::MIXER_PORT;
 use xr18_core::discovery::{self, MixerInfo};
 use xr18_core::osc::Value;
 use xr18_core::session::{Event, Session, SessionError};
 use xr18_sim::Sim;
+
+use files::{FileProblem, OpenFile};
 
 #[derive(Debug, thiserror::Error)]
 enum AppError {
@@ -26,8 +32,12 @@ enum AppError {
     NotConnected,
     #[error("The network is not available: {0}")]
     Network(#[from] std::io::Error),
+    #[error("The mixer is still being read. Try again in a few seconds.")]
+    StillReading,
     #[error("{0}")]
     Session(SessionError),
+    #[error("{0}")]
+    File(#[from] FileProblem),
 }
 
 impl From<SessionError> for AppError {
@@ -48,7 +58,8 @@ impl serde::Serialize for AppError {
 }
 
 struct Active {
-    session: Session,
+    /// Shared only with a command that is using it at that moment.
+    session: Arc<Session>,
     /// Keeps the demo mixer running for as long as it is in use.
     _demo: Option<Sim>,
 }
@@ -56,11 +67,23 @@ struct Active {
 #[derive(Default)]
 struct App {
     active: Mutex<Option<Active>>,
+    file: Mutex<Option<OpenFile>>,
 }
 
 impl App {
     fn active(&self) -> MutexGuard<'_, Option<Active>> {
         self.active.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn file(&self) -> MutexGuard<'_, Option<OpenFile>> {
+        self.file.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn disconnect(&self) {
+        if let Some(active) = self.active().take() {
+            // A file on its way would otherwise keep the old connection alive.
+            let _ = active.session.stop_sending();
+        }
     }
 
     async fn open(
@@ -71,7 +94,7 @@ impl App {
         events: Channel<Event>,
     ) -> Result<MixerInfo, AppError> {
         // Close the old connection before opening another.
-        self.active().take();
+        self.disconnect();
         let (session, mut incoming) = Session::connect(ip, port).await?;
         let info = session.info.clone();
         tauri::async_runtime::spawn(async move {
@@ -81,7 +104,7 @@ impl App {
                 }
             }
         });
-        *self.active() = Some(Active { session, _demo: demo });
+        *self.active() = Some(Active { session: Arc::new(session), _demo: demo });
         Ok(info)
     }
 }
@@ -114,7 +137,7 @@ async fn connect_demo(app: State<'_, App>, events: Channel<Event>) -> Result<Mix
 
 #[tauri::command]
 fn disconnect(app: State<'_, App>) {
-    app.active().take();
+    app.disconnect();
 }
 
 #[tauri::command]
@@ -126,13 +149,31 @@ fn set_param(app: State<'_, App>, address: String, value: Value) -> Result<(), A
 
 pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(App::default())
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && file_commands::keep_open(window.app_handle(), window.label())
+            {
+                api.prevent_close();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             discover,
             connect,
             connect_demo,
             disconnect,
-            set_param
+            set_param,
+            file_commands::open_file,
+            file_commands::capture_file,
+            file_commands::save_file,
+            file_commands::close_file,
+            file_commands::file_values,
+            file_commands::set_file_param,
+            file_commands::compare_file,
+            file_commands::check_file,
+            file_commands::send_file,
+            file_commands::stop_sending,
         ])
         .run(tauri::generate_context!())
 }

@@ -5,12 +5,15 @@
 //! a scene with some parts left out. [`stages`] puts the chosen changes in an order
 //! that is safe to send to a mixer that people are listening to.
 
+use serde::Serialize;
+
 use crate::format::Format;
 use crate::layout;
 use crate::{Document, Value};
 
 /// The parts of a mix that can be sent or left out on their own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Part {
     /// Names and colors.
     Names,
@@ -76,7 +79,8 @@ pub struct Change {
 }
 
 /// Something that could be dangerous. Gains are in dB.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Warning {
     GainRises {
         input: usize,
@@ -100,7 +104,8 @@ pub enum Warning {
 }
 
 /// The channels fed by an input. One input can feed many.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Listeners {
     pub channels: Vec<usize>,
     /// Whether any of them would be unmuted.

@@ -8,6 +8,16 @@
     "allow-connect",
     "allow-connect-demo",
     "allow-disconnect",
-    "allow-set-param"
+    "allow-set-param",
+    "allow-open-file",
+    "allow-capture-file",
+    "allow-save-file",
+    "allow-close-file",
+    "allow-file-values",
+    "allow-set-file-param",
+    "allow-compare-file",
+    "allow-check-file",
+    "allow-send-file",
+    "allow-stop-sending"
   ]
 }
