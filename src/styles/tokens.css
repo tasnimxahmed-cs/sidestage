@@ -1,0 +1,79 @@
+/*
+ * Design tokens. Every color, size and radius in the app comes from here.
+ *
+ * The accent is the blue of backstage running lights: bright enough to find,
+ * dim enough to keep your night vision. Red, yellow and green are reserved for
+ * mute, solo and signal, as on every desk.
+ */
+:root {
+  color-scheme: dark;
+
+  --floor: #1c2130;
+  --surface: #282e40;
+  --raised: #363e54;
+  --well: #161a26;
+  --edge: #465069;
+
+  --text: #f3f5fa;
+  --text-quiet: #b0b9cd;
+  --on-accent: #10182b;
+
+  --accent: #86b7ff;
+  --mute: #ff7a70;
+  --solo: #ffd45c;
+  --signal: #4fd3a0;
+  --signal-warm: #ffd45c;
+  --signal-hot: #ff6459;
+
+  --handle: #eef1f8;
+  --handle-line: #3a4460;
+
+  /* The mixer's own eight label colors, tuned for dark text on top. */
+  --label-0: #59637d;
+  --label-1: #ff8a80;
+  --label-2: #7fdd95;
+  --label-3: #ffdc73;
+  --label-4: #8fb6ff;
+  --label-5: #f3a0e6;
+  --label-6: #7fdfe6;
+  --label-7: #f3f5fa;
+
+  --font: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --size-small: 0.8125rem;
+  --size-body: 0.9375rem;
+  --size-large: 1.125rem;
+  --size-title: 1.625rem;
+
+  /* Radii shrink with the size of the thing, so nested corners stay parallel. */
+  --radius-large: 20px;
+  --radius-medium: 14px;
+  --radius-small: 9px;
+
+  --gap: 6px;
+  --pad: 14px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --floor: #dfe4ee;
+  --surface: #f6f8fc;
+  --raised: #d5dcea;
+  --well: #cdd5e4;
+  --edge: #a4afc5;
+
+  --text: #1a2134;
+  --text-quiet: #4c5771;
+  --on-accent: #ffffff;
+
+  --accent: #1f5fc4;
+  --mute: #c9302a;
+  --solo: #f0b91a;
+  --signal: #189a69;
+  --signal-warm: #dda400;
+  --signal-hot: #d8332a;
+
+  --handle: #ffffff;
+  --handle-line: #4c5771;
+  --label-0: #b9c2d5;
+}

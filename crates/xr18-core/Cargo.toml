@@ -1,0 +1,18 @@
+[package]
+name = "xr18-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Protocol, connection and state for Behringer X AIR mixers"
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+if-addrs = "0.13"
+
+[dev-dependencies]
+xr18-sim.workspace = true
+
+[lints]
+workspace = true

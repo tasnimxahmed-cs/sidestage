@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-connect-demo"
+description = "Enables the connect_demo command without any pre-configured scope."
+commands.allow = ["connect_demo"]
+
+[[permission]]
+identifier = "deny-connect-demo"
+description = "Denies the connect_demo command without any pre-configured scope."
+commands.deny = ["connect_demo"]

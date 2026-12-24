@@ -1,0 +1,199 @@
+import { useCallback, useSyncExternalStore } from "react";
+import type { LinkState, MixerEvent, MixerInfo, Transport, Value } from "./types";
+
+export interface Status {
+  phase: "disconnected" | "connecting" | "connected";
+  link: LinkState;
+  info?: MixerInfo;
+  /** 0..1 while reading the mixer, 1 when finished. */
+  sync: number;
+  demo: boolean;
+}
+
+type Listener = () => void;
+type MeterListener = (values: number[]) => void;
+
+const DISCONNECTED: Status = { phase: "disconnected", link: "online", sync: 0, demo: false };
+
+/**
+ * Holds the mixer's state for the interface. Components subscribe to single
+ * addresses, so moving one fader re-renders one strip and nothing else.
+ */
+export class MixerStore {
+  private values = new Map<string, Value>();
+  private listeners = new Map<string, Set<Listener>>();
+  private statusListeners = new Set<Listener>();
+  private meterListeners = new Map<number, Set<MeterListener>>();
+  private outgoing = new Map<string, Value>();
+  private flushScheduled = false;
+  /** Ignores events from a connection that has since been replaced. */
+  private generation = 0;
+  status: Status = DISCONNECTED;
+
+  constructor(readonly transport: Transport) {}
+
+  get(address: string): Value | undefined {
+    return this.values.get(address);
+  }
+
+  subscribe(address: string, listener: Listener): () => void {
+    const set = this.listeners.get(address) ?? new Set();
+    this.listeners.set(address, set.add(listener));
+    return () => {
+      set.delete(listener);
+      if (!set.size) this.listeners.delete(address);
+    };
+  }
+
+  subscribeStatus = (listener: Listener) => {
+    this.statusListeners.add(listener);
+    return () => void this.statusListeners.delete(listener);
+  };
+
+  onMeters(id: number, listener: MeterListener): () => void {
+    const set = this.meterListeners.get(id) ?? new Set();
+    this.meterListeners.set(id, set.add(listener));
+    return () => void set.delete(listener);
+  }
+
+  get editable() {
+    return this.status.phase === "connected" && this.status.link === "online";
+  }
+
+  /** Shows the change at once and sends it, at most once per frame per control. */
+  set(address: string, value: Value) {
+    if (!this.editable) return;
+    this.apply(address, value);
+    this.outgoing.set(address, value);
+    if (this.flushScheduled) return;
+    this.flushScheduled = true;
+    // Not requestAnimationFrame: that stops while the window is hidden.
+    setTimeout(() => this.flush(), 8);
+  }
+
+  /** Fires an action such as recalling a scene, after any pending changes. */
+  trigger(address: string, value: number) {
+    if (!this.editable) return;
+    this.flush();
+    this.send(address, value);
+  }
+
+  private flush() {
+    this.flushScheduled = false;
+    const batch = [...this.outgoing];
+    this.outgoing.clear();
+    for (const [address, value] of batch) this.send(address, value);
+  }
+
+  private send(address: string, value: Value) {
+    this.transport.set(address, value).catch((error: unknown) => {
+      // Being offline is already on screen, and values are re-read afterwards.
+      if (this.status.link === "online") console.error(`Could not set ${address}:`, error);
+    });
+  }
+
+  private apply(address: string, value: Value) {
+    if (this.values.get(address) === value) return;
+    this.values.set(address, value);
+    this.listeners.get(address)?.forEach((listener) => listener());
+  }
+
+  private update(status: Partial<Status>) {
+    this.status = { ...this.status, ...status };
+    this.statusListeners.forEach((listener) => listener());
+  }
+
+  async connect(target: { ip: string } | "demo") {
+    const generation = ++this.generation;
+    const demo = target === "demo";
+    this.values.clear();
+    this.outgoing.clear();
+    this.update({ ...DISCONNECTED, phase: "connecting", demo });
+    const onEvent = (event: MixerEvent) => {
+      if (generation === this.generation) this.receive(event);
+    };
+    try {
+      const info = demo
+        ? await this.transport.connectDemo(onEvent)
+        : await this.transport.connect(target.ip, onEvent);
+      if (generation === this.generation) this.update({ phase: "connected", info });
+    } catch (error) {
+      if (generation === this.generation) this.update(DISCONNECTED);
+      throw error;
+    }
+  }
+
+  async disconnect() {
+    this.generation += 1;
+    this.update(DISCONNECTED);
+    await this.transport.disconnect();
+  }
+
+  private receive(event: MixerEvent) {
+    switch (event.type) {
+      case "params":
+        for (const [address, value] of event.values) this.apply(address, value);
+        break;
+      case "meters":
+        this.meterListeners.get(event.id)?.forEach((listener) => listener(event.values));
+        break;
+      case "sync":
+        this.update({ sync: event.total ? event.done / event.total : 1 });
+        break;
+      case "link":
+        if (event.link === "lost") this.outgoing.clear();
+        this.update({ link: event.link });
+        break;
+    }
+  }
+}
+
+let current: MixerStore | undefined;
+export const initStore = (transport: Transport) => (current = new MixerStore(transport));
+export function mixer(): MixerStore {
+  if (!current) throw new Error("The mixer store is not ready.");
+  return current;
+}
+
+function useValue(address: string): Value | undefined {
+  const store = mixer();
+  return useSyncExternalStore(
+    useCallback((listener) => store.subscribe(address, listener), [store, address]),
+    () => store.get(address),
+  );
+}
+
+export function useNumber(address: string): number {
+  const value = useValue(address);
+  return typeof value === "number" ? value : 0;
+}
+
+export function useText(address: string): string {
+  const value = useValue(address);
+  return typeof value === "string" ? value : "";
+}
+
+export function useStatus(): Status {
+  const store = mixer();
+  return useSyncExternalStore(store.subscribeStatus, () => store.status);
+}
+
+/** False until the mixer has reported this value, so nothing acts on a guess. */
+export function useKnown(address: string): boolean {
+  return useValue(address) !== undefined;
+}
+
+/** Whether any of these switches is on. Pass the same array every time. */
+export function useAnyOn(addresses: string[]): boolean {
+  const store = mixer();
+  return useSyncExternalStore(
+    useCallback(
+      (listener) => {
+        const stops = addresses.map((address) => store.subscribe(address, listener));
+        return () => stops.forEach((stop) => stop());
+      },
+      [store, addresses],
+    ),
+    () => addresses.some((address) => store.get(address) === 1),
+  );
+}

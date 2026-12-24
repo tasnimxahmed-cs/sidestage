@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/xr18-core", "crates/xr18-sim", "src-tauri"]
+
+[workspace.package]
+version = "0.1.1"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+xr18-core = { path = "crates/xr18-core" }
+xr18-sim = { path = "crates/xr18-sim" }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+tokio = { version = "1", features = ["net", "rt-multi-thread", "sync", "time", "macros"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

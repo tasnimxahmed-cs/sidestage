@@ -1,0 +1,16 @@
+[package]
+name = "xr18-sim"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "A pretend XR18 for development, tests and demo mode"
+
+[dependencies]
+tokio = { workspace = true, features = ["signal"] }
+xr18-core.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json = "1"

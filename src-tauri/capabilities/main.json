@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The only things the interface may ask of the computer",
+  "windows": ["main"],
+  "permissions": [
+    "allow-discover",
+    "allow-connect",
+    "allow-connect-demo",
+    "allow-disconnect",
+    "allow-set-param"
+  ]
+}

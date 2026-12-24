@@ -1,0 +1,24 @@
+[package]
+name = "sidestage"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "A fast, modern control surface for the Behringer XR18"
+
+[lib]
+name = "sidestage_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde.workspace = true
+tauri = { version = "2", features = [] }
+thiserror.workspace = true
+tokio.workspace = true
+xr18-core.workspace = true
+xr18-sim.workspace = true
+
+[lints]
+workspace = true
