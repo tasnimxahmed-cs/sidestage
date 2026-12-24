@@ -2,7 +2,8 @@
 //!
 //! [`changes`] lists every difference. Which of them to send is a separate choice,
 //! so [`warnings`] looks at whatever list it is given: a whole scene, one preset, or
-//! a scene with some parts left out.
+//! a scene with some parts left out. [`stages`] puts the chosen changes in an order
+//! that is safe to send to a mixer that people are listening to.
 
 use crate::format::Format;
 use crate::layout;
@@ -34,6 +35,31 @@ pub enum Part {
     Routing,
     /// Links, solo and automix.
     Settings,
+}
+
+impl Part {
+    pub const ALL: [Self; 14] = [
+        Self::Names,
+        Self::Gain,
+        Self::Phantom,
+        Self::LowCut,
+        Self::Gate,
+        Self::Eq,
+        Self::Compressor,
+        Self::Faders,
+        Self::Mutes,
+        Self::Sends,
+        Self::Groups,
+        Self::Effects,
+        Self::Routing,
+        Self::Settings,
+    ];
+
+    /// Whether this part is chosen when a file is opened. Gain and 48 V are not:
+    /// they depend on the microphones of the day, not on the song.
+    pub fn chosen_at_first(self) -> bool {
+        !matches!(self, Self::Gain | Self::Phantom)
+    }
 }
 
 /// One value that would change.
@@ -178,6 +204,67 @@ pub fn warnings(changes: &[Change], read: impl Fn(&str) -> Option<Value>) -> Vec
         }
     }
     found
+}
+
+/// Changes that can be sent together, once every earlier stage has arrived.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stage {
+    pub changes: Vec<Change>,
+    /// If one of these does not arrive, nothing after it may be sent: a gain must
+    /// not go up on a channel that should have been muted first.
+    pub must_arrive: bool,
+}
+
+/// Sorts changes so that the mix only gets quieter until everything is in place:
+/// mute, turn down, change, turn up, unmute.
+pub fn stages(changes: Vec<Change>) -> Vec<Stage> {
+    let mut sorted: [Vec<Change>; STEPS] = Default::default();
+    for change in changes {
+        sorted[step(&change)].push(change);
+    }
+    sorted
+        .into_iter()
+        .enumerate()
+        .filter(|(_, changes)| !changes.is_empty())
+        .map(|(step, changes)| Stage { changes, must_arrive: step <= TURN_DOWN })
+        .collect()
+}
+
+const MUTE: usize = 0;
+const TURN_DOWN: usize = 1;
+/// Links and effect types: changing one can change other values by itself.
+const STRUCTURE: usize = 2;
+const CHANGE: usize = 3;
+const TURN_UP_GAIN: usize = 4;
+/// Groups come late because leaving one can make a strip louder.
+const TURN_UP: usize = 5;
+const UNMUTE: usize = 6;
+const STEPS: usize = 7;
+
+fn step(change: &Change) -> usize {
+    let lower = match (&change.before, &change.after) {
+        (Some(Value::Float(before)), Value::Float(after)) => after < before,
+        (Some(Value::Int(before)), Value::Int(after)) => after < before,
+        // An unknown value might be going up.
+        _ => false,
+    };
+    match change.part {
+        Part::Mutes => {
+            // A strip is on at 1, but a mute group mutes at 1.
+            let mutes = if change.address.starts_with("/config/mute/") {
+                change.after == Value::Int(1)
+            } else {
+                change.after == Value::Int(0)
+            };
+            if mutes { MUTE } else { UNMUTE }
+        }
+        Part::Gain | Part::Phantom | Part::Faders | Part::Sends if lower => TURN_DOWN,
+        Part::Gain | Part::Phantom => TURN_UP_GAIN,
+        Part::Faders | Part::Sends | Part::Groups => TURN_UP,
+        Part::Effects if change.address.ends_with("/type") => STRUCTURE,
+        Part::Settings if change.address.contains("link") => STRUCTURE,
+        _ => CHANGE,
+    }
 }
 
 /// A gain in dB, rounded to the mixer's steps.

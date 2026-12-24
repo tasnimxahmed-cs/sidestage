@@ -5,12 +5,15 @@
 //! - **Reads** are retried until answered, a few at a time so Wi-Fi is not flooded.
 //! - **Writes** are confirmed. Once a control stops moving, its value is read back;
 //!   if the mixer still holds the old value the write was lost and is sent again.
+//! - **Files** are sent in stages. A stage starts once the one before it is confirmed.
 //! - **Dropouts** are noticed within seconds. Everything is re-read on recovery, and
 //!   writes that were in flight are dropped, never replayed onto a live show.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -40,6 +43,13 @@ const READ_ATTEMPTS: u8 = 8;
 const SETTLE: Duration = Duration::from_millis(200);
 const CONFIRM_TIMEOUT: Duration = Duration::from_millis(250);
 const WRITE_ATTEMPTS: u8 = 4;
+/// Values from a file are not being dragged, so they are read back sooner. They are
+/// also tried more often: among hundreds, one unlucky value is likely.
+const BATCH_SETTLE: Duration = Duration::from_millis(30);
+const BATCH_ATTEMPTS: u8 = 8;
+const BATCH_IN_FLIGHT: usize = 32;
+/// The mixer rounds to its own steps. The finest are about 0.001 apart.
+const SAME_POSITION: f32 = 0.002;
 /// Recalling a snapshot takes the mixer a moment.
 const RECALL_PAUSE: Duration = Duration::from_millis(400);
 
@@ -69,6 +79,42 @@ pub enum Event {
         done: usize,
         total: usize,
     },
+    /// Progress of sending a file. Skipped if the interface is behind, so the end
+    /// is known from the [`SendReport`], not from here.
+    Sending {
+        done: usize,
+        total: usize,
+    },
+}
+
+/// Values that may be sent in any order, once the stage before has arrived.
+#[derive(Debug, Clone, Default)]
+pub struct Stage {
+    pub values: Vec<(String, Value)>,
+    /// Stop after this stage if any of it did not arrive.
+    pub must_arrive: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SendEnd {
+    /// Everything was sent. See [`SendReport::failed`] for what did not arrive.
+    Finished,
+    /// Something that had to arrive did not, so the rest was not sent.
+    NotSafe,
+    /// Stopped on request, or because a snapshot was loaded.
+    Stopped,
+    /// The mixer stopped answering. The rest is dropped, not kept for later.
+    Lost,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SendReport {
+    pub end: SendEnd,
+    pub confirmed: usize,
+    pub total: usize,
+    /// What the mixer did not accept, or never confirmed.
+    pub failed: Vec<String>,
 }
 
 #[derive(Debug, Error)]
@@ -79,6 +125,10 @@ pub enum SessionError {
     Network(#[from] io::Error),
     #[error("not connected to the mixer right now")]
     Offline,
+    #[error("a file is still being sent to the mixer")]
+    Busy,
+    #[error("{0} cannot be sent as part of a file")]
+    NotAValue(String),
     #[error(transparent)]
     Param(#[from] ParamError),
 }
@@ -87,6 +137,8 @@ enum Command {
     Set(String, Value),
     Resync,
     State(oneshot::Sender<MixerState>),
+    SendStages(Vec<Stage>, oneshot::Sender<SendReport>),
+    StopSending,
 }
 
 /// Everything known about the mixer at one moment.
@@ -103,6 +155,7 @@ pub struct MixerState {
 pub struct Session {
     commands: mpsc::Sender<Command>,
     link: watch::Receiver<Link>,
+    sending: Arc<AtomicBool>,
     pub info: MixerInfo,
 }
 
@@ -121,14 +174,19 @@ impl Session {
         let (command_tx, command_rx) = mpsc::channel(1_024);
         let (event_tx, event_rx) = mpsc::channel(256);
         let (link_tx, link_rx) = watch::channel(Link::Online);
-        let worker = Worker::new(socket, event_tx, link_tx);
+        let sending = Arc::new(AtomicBool::new(false));
+        let worker = Worker::new(socket, event_tx, link_tx, Arc::clone(&sending));
         tokio::spawn(worker.run(command_rx));
-        Ok((Self { commands: command_tx, link: link_rx, info }, event_rx))
+        Ok((Self { commands: command_tx, link: link_rx, sending, info }, event_rx))
     }
 
     /// Changes a parameter. Values are checked against the registry first.
     pub fn set(&self, address: &str, value: Value) -> Result<(), SessionError> {
         let value = registry().check(address, value)?;
+        // A snapshot saved now would hold half of the old mix and half of the new.
+        if address == "/-snap/save" && self.sending.load(Ordering::Acquire) {
+            return Err(SessionError::Busy);
+        }
         self.send(Command::Set(address.to_owned(), value))
     }
 
@@ -142,6 +200,42 @@ impl Session {
         let (reply, answer) = oneshot::channel();
         self.send(Command::State(reply))?;
         answer.await.map_err(|_| SessionError::Offline)
+    }
+
+    /// Sends many values, stage by stage, and waits until they are confirmed.
+    /// Everything is checked first: if one value is not valid, nothing is sent.
+    ///
+    /// Afterwards the whole mixer is read again, so comparing the file with
+    /// [`Self::state`] once more shows what really arrived.
+    pub async fn send_stages(&self, stages: Vec<Stage>) -> Result<SendReport, SessionError> {
+        let registry = registry();
+        let mut checked = Vec::with_capacity(stages.len());
+        for stage in stages {
+            let mut values = Vec::with_capacity(stage.values.len());
+            for (address, value) in stage.values {
+                // These are the mixer's own state and actions, never part of a mix.
+                if address.starts_with("/-") {
+                    return Err(SessionError::NotAValue(address));
+                }
+                let value = registry.check(&address, value)?;
+                values.push((address, value));
+            }
+            checked.push(Stage { values, must_arrive: stage.must_arrive });
+        }
+        if self.sending.swap(true, Ordering::AcqRel) {
+            return Err(SessionError::Busy);
+        }
+        let (reply, answer) = oneshot::channel();
+        if let Err(error) = self.send(Command::SendStages(checked, reply)) {
+            self.sending.store(false, Ordering::Release);
+            return Err(error);
+        }
+        answer.await.map_err(|_| SessionError::Offline)
+    }
+
+    /// Stops sending a file. What already arrived stays as it is.
+    pub fn stop_sending(&self) -> Result<(), SessionError> {
+        self.send(Command::StopSending)
     }
 
     fn send(&self, command: Command) -> Result<(), SessionError> {
@@ -197,6 +291,82 @@ struct Write {
     attempts: u8,
     /// Read-backs sent without an answer.
     unanswered: u8,
+    /// Part of a file, not a control being moved.
+    from_file: bool,
+}
+
+impl Write {
+    fn new(before: Option<Value>, wanted: Value, now: Instant, from_file: bool) -> Self {
+        Self {
+            before,
+            wanted,
+            dirty: true,
+            last_sent: now,
+            confirm_sent: None,
+            attempts: 0,
+            unanswered: 0,
+            from_file,
+        }
+    }
+
+    fn arrived(&self, value: &Value) -> bool {
+        match (&self.wanted, value) {
+            (Value::Float(a), Value::Float(b)) => (a - b).abs() <= SAME_POSITION,
+            (wanted, value) => wanted == value,
+        }
+    }
+
+    /// Whether to send it again, given what the mixer holds.
+    fn was_lost(&self, value: &Value) -> bool {
+        let unchanged = self.before.as_ref() == Some(value) && *value != self.wanted;
+        if self.from_file {
+            // The old value can be so close that it looks like the new one, rounded.
+            self.attempts < BATCH_ATTEMPTS && (unchanged || !self.arrived(value))
+        } else {
+            // Any other value means someone else moved the same control.
+            self.attempts < WRITE_ATTEMPTS && unchanged
+        }
+    }
+}
+
+/// A file on its way to the mixer.
+struct Batch {
+    stages: VecDeque<Stage>,
+    /// Sent from the current stage and not confirmed yet.
+    waiting: HashSet<String>,
+    total: usize,
+    confirmed: usize,
+    failed: Vec<String>,
+    /// How many had failed when the current stage began.
+    failed_before: usize,
+    reported: Option<usize>,
+    reply: oneshot::Sender<SendReport>,
+}
+
+impl Batch {
+    fn new(stages: Vec<Stage>, reply: oneshot::Sender<SendReport>) -> Self {
+        Self {
+            total: stages.iter().map(|stage| stage.values.len()).sum(),
+            stages: stages.into(),
+            waiting: HashSet::new(),
+            confirmed: 0,
+            failed: Vec::new(),
+            failed_before: 0,
+            reported: None,
+            reply,
+        }
+    }
+
+    /// Someone moved this control by hand. Their value stands.
+    fn give_up_on(&mut self, address: &str) {
+        let mut left = usize::from(self.waiting.remove(address));
+        for stage in &mut self.stages {
+            let before = stage.values.len();
+            stage.values.retain(|(a, _)| a != address);
+            left += before - stage.values.len();
+        }
+        self.total -= left;
+    }
 }
 
 struct Worker {
@@ -216,6 +386,8 @@ struct Worker {
     sync_reported: Option<usize>,
 
     writes: HashMap<String, Write>,
+    batch: Option<Batch>,
+    sending: Arc<AtomicBool>,
     resync_at: Option<Instant>,
     last_pump: Instant,
     last_heard: Instant,
@@ -224,7 +396,12 @@ struct Worker {
 }
 
 impl Worker {
-    fn new(socket: UdpSocket, events: mpsc::Sender<Event>, link: watch::Sender<Link>) -> Self {
+    fn new(
+        socket: UdpSocket,
+        events: mpsc::Sender<Event>,
+        link: watch::Sender<Link>,
+        sending: Arc<AtomicBool>,
+    ) -> Self {
         let now = Instant::now();
         let mut worker = Self {
             socket,
@@ -239,6 +416,8 @@ impl Worker {
             sync_total: 0,
             sync_reported: None,
             writes: HashMap::new(),
+            batch: None,
+            sending,
             resync_at: None,
             last_pump: now,
             last_heard: now,
@@ -266,6 +445,14 @@ impl Worker {
                     Some(Command::Resync) => self.read_everything(),
                     // Nobody is listening if the question was abandoned.
                     Some(Command::State(reply)) => drop(reply.send(self.state())),
+                    Some(Command::SendStages(stages, reply)) => {
+                        self.batch = Some(Batch::new(stages, reply));
+                        // The link may have dropped a moment ago. Never keep it for later.
+                        if !self.is_online() {
+                            self.end_batch(SendEnd::Lost);
+                        }
+                    }
+                    Some(Command::StopSending) => self.end_batch(SendEnd::Stopped),
                     None => return,
                 },
                 _ = tick.tick() => {
@@ -289,8 +476,11 @@ impl Worker {
     }
 
     fn state(&self) -> MixerState {
-        let reading = !self.queue.is_empty() || !self.reads.is_empty() || self.resync_at.is_some();
-        MixerState { values: self.known.clone(), complete: self.is_online() && !reading }
+        let busy = !self.queue.is_empty()
+            || !self.reads.is_empty()
+            || self.resync_at.is_some()
+            || self.batch.is_some();
+        MixerState { values: self.known.clone(), complete: self.is_online() && !busy }
     }
 
     fn read_everything(&mut self) {
@@ -341,16 +531,19 @@ impl Worker {
             if write.dirty || write.confirm_sent.is_none() {
                 return;
             }
-            let lost = write.before.as_ref() == Some(&value) && value != write.wanted;
-            if lost && write.attempts < WRITE_ATTEMPTS {
+            if write.was_lost(&value) {
                 write.dirty = true;
                 write.confirm_sent = None;
+                write.unanswered = 0;
                 return;
             }
+            let arrived = write.arrived(&value);
             self.writes.remove(&address);
+            self.settle_in_batch(&address, arrived);
         }
         // Someone recalled a snapshot, perhaps on another device.
         if address == "/-snap/index" && self.known.get(&address).is_some_and(|v| *v != value) {
+            self.end_batch(SendEnd::Stopped);
             self.resync_at = Some(Instant::now() + RECALL_PAUSE);
         }
         if self.known.get(&address) != Some(&value) {
@@ -369,12 +562,16 @@ impl Worker {
             // Never repeated automatically: recalling twice could undo a change
             // made in between.
             if address == "/-snap/load" || address == "/-snap/save" {
+                self.end_batch(SendEnd::Stopped);
                 self.flush_writes(Instant::now());
                 self.writes.clear();
                 self.resync_at = Some(Instant::now() + RECALL_PAUSE);
             }
             self.transmit(&Message::with(address, value));
             return;
+        }
+        if let Some(batch) = &mut self.batch {
+            batch.give_up_on(&address);
         }
         let now = Instant::now();
         let before = match self.writes.remove(&address) {
@@ -384,18 +581,65 @@ impl Worker {
         self.known.insert(address.clone(), value.clone());
         // The interface already shows this value, so there is nothing to report.
         self.changed.remove(&address);
-        self.writes.insert(
-            address,
-            Write {
-                before,
-                wanted: value,
-                dirty: true,
-                last_sent: now,
-                confirm_sent: None,
-                attempts: 0,
-                unanswered: 0,
-            },
-        );
+        self.writes.insert(address, Write::new(before, value, now, false));
+    }
+
+    /// Sends the next values of a file, a few at a time, or moves to its next stage.
+    fn pump_batch(&mut self, now: Instant, budget: usize) {
+        let Some(batch) = &mut self.batch else { return };
+        let unsafe_to_go_on = |batch: &Batch, stage: &Stage| {
+            stage.must_arrive && batch.failed.len() > batch.failed_before
+        };
+        while batch.waiting.is_empty() {
+            match batch.stages.front() {
+                None => return self.end_batch(SendEnd::Finished),
+                Some(stage) if !stage.values.is_empty() => break,
+                Some(stage) if unsafe_to_go_on(batch, stage) => {
+                    return self.end_batch(SendEnd::NotSafe);
+                }
+                Some(_) => {
+                    batch.stages.pop_front();
+                    batch.failed_before = batch.failed.len();
+                }
+            }
+        }
+        let Some(stage) = batch.stages.front_mut() else { return };
+        let room = BATCH_IN_FLIGHT.saturating_sub(batch.waiting.len()).min(budget);
+        for _ in 0..room {
+            let Some((address, value)) = stage.values.pop() else { break };
+            // Unlike a move made here, the interface does not know this value yet.
+            // It is reported once the mixer confirms it.
+            let before = self.known.get(&address).cloned();
+            batch.waiting.insert(address.clone());
+            self.writes.insert(address, Write::new(before, value, now, true));
+        }
+    }
+
+    fn settle_in_batch(&mut self, address: &str, arrived: bool) {
+        let Some(batch) = &mut self.batch else { return };
+        if !batch.waiting.remove(address) {
+            return;
+        }
+        if arrived {
+            batch.confirmed += 1;
+        } else {
+            batch.failed.push(address.to_owned());
+        }
+    }
+
+    fn end_batch(&mut self, end: SendEnd) {
+        let Some(batch) = self.batch.take() else { return };
+        // Nothing of an ended batch may be sent again.
+        self.writes.retain(|_, write| !write.from_file);
+        self.sending.store(false, Ordering::Release);
+        let Batch { confirmed, total, failed, reply, .. } = batch;
+        let done = confirmed + failed.len();
+        let _ = self.events.try_send(Event::Sending { done, total });
+        // Nobody is listening if the sender went away.
+        drop(reply.send(SendReport { end, confirmed, total, failed }));
+        if end != SendEnd::Lost {
+            self.read_everything();
+        }
     }
 
     fn on_tick(&mut self, now: Instant) {
@@ -409,9 +653,16 @@ impl Worker {
                 self.resync_at = None;
                 self.read_everything();
             }
+            let mut budget = read_budget(now - self.last_pump);
+            self.last_pump = now;
+            if self.batch.is_some() {
+                let half = (budget / 2).max(1);
+                self.pump_batch(now, half);
+                budget -= half;
+            }
             self.flush_writes(now);
             self.confirm_writes(now);
-            self.pump_reads(now);
+            self.pump_reads(now, budget);
         }
         self.report();
     }
@@ -421,6 +672,7 @@ impl Worker {
         if self.is_online() && silence >= LOST_AFTER {
             self.link.send_replace(Link::Lost);
             self.link_changed = true;
+            self.end_batch(SendEnd::Lost);
             self.writes.clear();
             self.reads.clear();
             self.queue.clear();
@@ -457,15 +709,30 @@ impl Worker {
 
     fn confirm_writes(&mut self, now: Instant) {
         let mut ask = Vec::new();
-        self.writes.retain(|_, w| w.unanswered < READ_ATTEMPTS);
+        // When the mixer answers nothing at all, it is the link that failed, not
+        // these values. The dropout timer deals with that.
+        let silent = now - self.last_heard >= PROBE_AFTER;
+        let abandoned: Vec<String> = self
+            .writes
+            .iter()
+            .filter(|(_, w)| w.unanswered >= READ_ATTEMPTS && !(w.from_file && silent))
+            .map(|(address, _)| address.clone())
+            .collect();
+        for address in abandoned {
+            self.writes.remove(&address);
+            self.settle_in_batch(&address, false);
+        }
         for (address, write) in self.writes.iter_mut().filter(|(_, w)| !w.dirty) {
             let due = match write.confirm_sent {
-                None => now - write.last_sent >= SETTLE,
+                None => {
+                    let settle = if write.from_file { BATCH_SETTLE } else { SETTLE };
+                    now - write.last_sent >= settle
+                }
                 Some(sent) => now - sent >= CONFIRM_TIMEOUT,
             };
             if due {
                 write.confirm_sent = Some(now);
-                write.unanswered += 1;
+                write.unanswered = write.unanswered.saturating_add(1);
                 ask.push(Message::query(address.clone()));
             }
         }
@@ -474,9 +741,7 @@ impl Worker {
         }
     }
 
-    fn pump_reads(&mut self, now: Instant) {
-        let mut budget = read_budget(now - self.last_pump);
-        self.last_pump = now;
+    fn pump_reads(&mut self, now: Instant, mut budget: usize) {
         let overdue: Vec<String> = self
             .reads
             .iter()
@@ -523,6 +788,15 @@ impl Worker {
                 .collect();
             slot.send(Event::Params { values });
         }
+        if let Some(batch) = &mut self.batch {
+            let done = batch.confirmed + batch.failed.len();
+            if batch.reported != Some(done) {
+                let event = Event::Sending { done, total: batch.total };
+                if self.events.try_send(event).is_ok() {
+                    batch.reported = Some(done);
+                }
+            }
+        }
         let done = self.sync_total - self.queue.len() - self.reads.len().min(self.sync_total);
         if self.is_online() && self.sync_reported != Some(done) {
             let event = Event::Sync { done, total: self.sync_total };
@@ -536,6 +810,18 @@ impl Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_old_value_close_to_the_new_one_is_not_mistaken_for_it() {
+        let (old, new) = (Value::Float(0.58), Value::Float(0.5813));
+        let mut write = Write::new(Some(old.clone()), new, Instant::now(), true);
+        assert!(write.was_lost(&old));
+        // Rounded by the mixer to its nearest step.
+        assert!(!write.was_lost(&Value::Float(0.5806)));
+        // If it stays, both are the same step to the mixer.
+        write.attempts = BATCH_ATTEMPTS;
+        assert!(!write.was_lost(&old) && write.arrived(&old));
+    }
 
     #[test]
     fn reading_keeps_pace_with_slow_timers() {

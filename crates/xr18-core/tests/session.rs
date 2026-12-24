@@ -9,7 +9,7 @@ use std::time::Duration;
 use tokio::sync::mpsc::Receiver;
 use tokio::time::timeout;
 use xr18_core::osc::Value;
-use xr18_core::session::{Event, Link, Session, SessionError};
+use xr18_core::session::{Event, Link, SendEnd, Session, SessionError, Stage};
 use xr18_sim::Sim;
 
 const FADER: &str = "/ch/01/mix/fader";
@@ -188,4 +188,193 @@ async fn meters_keep_flowing_past_the_mixers_ten_second_limit() {
 async fn connecting_to_nothing_fails_clearly() {
     let result = Session::connect(Ipv4Addr::LOCALHOST, 9).await;
     assert!(matches!(result, Err(SessionError::NoAnswer(_))));
+}
+
+const GAIN: &str = "/headamp/01/gain";
+const MUTE: &str = "/ch/01/mix/on";
+
+fn stage(must_arrive: bool, values: &[(&str, Value)]) -> Stage {
+    let values = values.iter().map(|(a, v)| ((*a).to_owned(), v.clone())).collect();
+    Stage { values, must_arrive }
+}
+
+/// Every fader, EQ gain and gate threshold of all channels: 96 values, each different
+/// and none that the demo mixer already has.
+fn many() -> Stage {
+    let leaves = ["mix/fader", "eq/1/g", "eq/2/g", "eq/3/g", "eq/4/g", "gate/thr"];
+    let values = (0..96).map(|i| {
+        let address = format!("/ch/{:02}/{}", i / 6 + 1, leaves[i % 6]);
+        (address, Value::Float(0.2013 + i as f32 / 200.0))
+    });
+    Stage { values: values.collect(), must_arrive: false }
+}
+
+fn all_arrived(sim: &Sim, stage: &Stage) -> bool {
+    stage.values.iter().all(|(address, value)| sim.get(address).as_ref() == Some(value))
+}
+
+/// Collects events in the background, so that a test can wait for a report.
+fn detached(client: Client) -> Session {
+    let Client { session, mut events, .. } = client;
+    tokio::spawn(async move { while events.recv().await.is_some() {} });
+    session
+}
+
+#[tokio::test]
+async fn a_file_arrives_even_when_a_fifth_of_packets_vanish() {
+    let sim = sim().await;
+    let mut client = Client::to(&sim).await;
+    client.synced().await;
+    let session = detached(client);
+    sim.set_drop_every(5);
+    let first = stage(true, &[(MUTE, Value::Int(0))]);
+    let report = session.send_stages(vec![first, many()]).await.unwrap();
+    assert_eq!((report.end, report.confirmed, report.total), (SendEnd::Finished, 97, 97));
+    assert_eq!(report.failed, Vec::<String>::new());
+    assert!(all_arrived(&sim, &many()));
+}
+
+#[tokio::test]
+async fn sending_is_reported_and_the_interface_learns_the_new_values() {
+    let sim = sim().await;
+    let mut client = Client::to(&sim).await;
+    client.synced().await;
+    client.seen.clear();
+    let started = std::time::Instant::now();
+    let collect = async {
+        while let Some(event) = client.events.recv().await {
+            match event {
+                Event::Params { values } => client.seen.extend(values),
+                Event::Sending { done: 96, total: 96 } => return,
+                _ => {}
+            }
+        }
+    };
+    let both = async { tokio::join!(client.session.send_stages(vec![many()]), collect) };
+    let (report, ()) = timeout(Duration::from_secs(20), both).await.unwrap();
+    println!("96 values took {:?}", started.elapsed());
+    assert_eq!(report.unwrap().end, SendEnd::Finished);
+    client.synced().await;
+    for (address, value) in many().values {
+        assert_eq!(client.seen.get(&address), Some(&value), "{address}");
+    }
+}
+
+#[tokio::test]
+async fn a_gain_does_not_rise_if_the_mute_before_it_never_arrived() {
+    let sim = sim().await;
+    let mut client = Client::to(&sim).await;
+    client.synced().await;
+    let session = detached(client);
+    let before = sim.get(GAIN);
+    sim.refuse(MUTE);
+    let stages =
+        vec![stage(true, &[(MUTE, Value::Int(0))]), stage(false, &[(GAIN, Value::Float(0.9))])];
+    let report = session.send_stages(stages).await.unwrap();
+    assert_eq!(report.end, SendEnd::NotSafe);
+    assert_eq!(report.failed, [MUTE]);
+    assert_eq!(sim.get(GAIN), before);
+}
+
+#[tokio::test]
+async fn one_refused_value_does_not_hold_up_the_others() {
+    let sim = sim().await;
+    let mut client = Client::to(&sim).await;
+    client.synced().await;
+    let session = detached(client);
+    sim.refuse("/ch/03/eq/1/g");
+    let after = stage(false, &[(GAIN, Value::Float(0.4))]);
+    let report = session.send_stages(vec![many(), after]).await.unwrap();
+    assert_eq!((report.end, report.confirmed), (SendEnd::Finished, 96));
+    assert_eq!(report.failed, ["/ch/03/eq/1/g"]);
+    assert_eq!(sim.get(GAIN), Some(Value::Float(0.4)));
+}
+
+#[tokio::test]
+async fn a_dropout_while_sending_drops_the_rest_for_good() {
+    let sim = sim().await;
+    let mut client = Client::to(&sim).await;
+    client.synced().await;
+    let session = detached(client);
+    let before = sim.get(GAIN);
+    sim.set_silent(true);
+    let stages =
+        vec![stage(true, &[(MUTE, Value::Int(0))]), stage(false, &[(GAIN, Value::Float(0.9))])];
+    let report = session.send_stages(stages).await.unwrap();
+    assert_eq!((report.end, report.confirmed), (SendEnd::Lost, 0));
+
+    sim.set_silent(false);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(sim.get(MUTE), Some(Value::Int(1)));
+    assert_eq!(sim.get(GAIN), before);
+}
+
+#[tokio::test]
+async fn a_control_moved_by_hand_wins_over_the_file() {
+    let sim = sim().await;
+    let mut client = Client::to(&sim).await;
+    client.synced().await;
+    let session = detached(client);
+    // The fader is in the last stage, so it is still to come when it is moved.
+    let stages = vec![many(), stage(false, &[("/lr/mix/fader", Value::Float(0.75))])];
+    let (report, ()) = tokio::join!(session.send_stages(stages), async {
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        session.set("/lr/mix/fader", Value::Float(0.3)).unwrap();
+    });
+    let report = report.unwrap();
+    assert_eq!((report.end, report.confirmed, report.total), (SendEnd::Finished, 96, 96));
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(sim.get("/lr/mix/fader"), Some(Value::Float(0.3)));
+}
+
+#[tokio::test]
+async fn sending_can_be_stopped_and_a_snapshot_stops_it_too() {
+    let sim = sim().await;
+    let mut client = Client::to(&sim).await;
+    client.synced().await;
+    let session = detached(client);
+    let last = || stage(false, &[(GAIN, Value::Float(0.9))]);
+    let before = sim.get(GAIN);
+
+    let (report, ()) = tokio::join!(session.send_stages(vec![many(), last()]), async {
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        // A second file, or saving a half-changed mix, has to wait.
+        let second = session.send_stages(vec![last()]).await;
+        assert!(matches!(second, Err(SessionError::Busy)));
+        let save = session.set("/-snap/save", Value::Int(9));
+        assert!(matches!(save, Err(SessionError::Busy)));
+        session.stop_sending().unwrap();
+    });
+    assert_eq!(report.unwrap().end, SendEnd::Stopped);
+
+    let (report, ()) = tokio::join!(session.send_stages(vec![many(), last()]), async {
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        session.set("/-snap/load", Value::Int(3)).unwrap();
+    });
+    assert_eq!(report.unwrap().end, SendEnd::Stopped);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(sim.get("/-snap/index"), Some(Value::Int(3)));
+    assert_eq!(sim.get(GAIN), before);
+}
+
+#[tokio::test]
+async fn one_bad_value_means_nothing_is_sent() {
+    let sim = sim().await;
+    let mut client = Client::to(&sim).await;
+    client.synced().await;
+    let before = sim.get(FADER);
+    for (address, value) in [
+        ("/ch/01/eq/1/g", Value::Float(7.0)),
+        ("/-action/initall", Value::Int(1)),
+        ("/-snap/load", Value::Int(3)),
+    ] {
+        let first = stage(true, &[(FADER, Value::Float(0.1))]);
+        let bad = stage(false, &[(address, value)]);
+        assert!(client.session.send_stages(vec![first, bad]).await.is_err(), "{address}");
+    }
+    client.idle(Duration::from_millis(300)).await;
+    assert_eq!(sim.get(FADER), before);
+    // The way is free again afterwards.
+    let report = client.session.send_stages(vec![]).await.unwrap();
+    assert_eq!((report.end, report.total), (SendEnd::Finished, 0));
 }

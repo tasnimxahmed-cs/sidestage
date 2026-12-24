@@ -6,10 +6,10 @@ use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
-use xair_files::compare::{Change, Listeners, Part, Warning, changes, part_of, warnings};
+use xair_files::compare::{Change, Listeners, Part, Warning, changes, part_of, stages, warnings};
 use xair_files::{Document, Value, layout};
 use xr18_core::osc;
-use xr18_core::session::Session;
+use xr18_core::session::{self, MixerState, SendEnd, Session};
 use xr18_sim::Sim;
 
 const SCENE: &[u8] = include_bytes!("samples/scene.scn");
@@ -216,15 +216,88 @@ fn every_parameter_belongs_to_the_right_part() {
     assert_eq!(count.len(), 14);
 }
 
-/// The whole way: a mixer over the network, its state, and a file.
-#[tokio::test]
-async fn a_scene_is_compared_with_a_live_mixer() {
+#[test]
+fn gain_and_48_v_are_not_chosen_at_first() {
+    let left_out: Vec<Part> = Part::ALL.into_iter().filter(|p| !p.chosen_at_first()).collect();
+    assert_eq!(left_out, [Part::Gain, Part::Phantom]);
+}
+
+#[test]
+fn the_mix_only_gets_louder_once_everything_is_in_place() {
+    // Slot 2 already holds a hall, so its settings fit slot 4 too.
+    let text = std::str::from_utf8(SCENE).unwrap();
+    let hall =
+        text.lines().find(|l| l.starts_with("/fx/2/par ")).unwrap().replace("/fx/2", "/fx/4");
+    let before = scene_with(&[
+        "/ch/01/mix ON   0.0 ON +0",
+        "/ch/02/mix OFF -10.0 ON +0",
+        "/headamp/01 +12.0 OFF",
+        "/headamp/02 +30.0 OFF",
+        "/ch/02/grp %0000 %0001",
+        "/fx/4 HALL OFF",
+        &hall,
+        "/config/mute OFF ON OFF OFF",
+    ]);
+    let after = scene_with(&[
+        "/ch/01/mix OFF -10.0 ON +0",
+        "/ch/02/mix ON   0.0 ON +0",
+        "/headamp/01 +24.0 OFF",
+        "/headamp/02 +12.0 OFF",
+        "/ch/02/grp %0000 %0000",
+        "/fx/4 DIMC OFF",
+        "/config/mute ON OFF OFF OFF",
+    ]);
+    let (list, _) = compared(&before, &after);
+    let count = list.len();
+    let stages = stages(list);
+    let sent: Vec<(bool, Vec<&str>)> = stages
+        .iter()
+        .map(|s| {
+            let short = s.changes.iter().map(|c| &*c.address).filter(|a| !a.contains("/par/"));
+            (s.must_arrive, short.collect())
+        })
+        .collect();
+    assert_eq!(
+        sent,
+        [
+            (true, vec!["/config/mute/1", "/ch/01/mix/on"]),
+            (true, vec!["/ch/01/mix/fader", "/headamp/02/gain"]),
+            (false, vec!["/fx/4/type"]),
+            (false, vec![]), // The settings of the new effect, filtered out above.
+            (false, vec!["/headamp/01/gain"]),
+            (false, vec!["/ch/02/mix/fader", "/ch/02/grp/mute"]),
+            (false, vec!["/config/mute/2", "/ch/02/mix/on"]),
+        ]
+    );
+    assert_eq!(stages.iter().map(|s| s.changes.len()).sum::<usize>(), count);
+}
+
+fn from_mixer(value: osc::Value) -> Value {
+    match value {
+        osc::Value::Float(v) => Value::Float(v),
+        osc::Value::Int(v) => Value::Int(v),
+        osc::Value::Text(v) => Value::Text(v),
+    }
+}
+
+fn to_mixer(value: Value) -> osc::Value {
+    match value {
+        Value::Float(v) => osc::Value::Float(v),
+        Value::Int(v) => osc::Value::Int(v),
+        Value::Text(v) => osc::Value::Text(v),
+    }
+}
+
+async fn connected() -> (Sim, Session) {
     let sim = Sim::start(Ipv4Addr::LOCALHOST, 0).await.unwrap();
     let (session, mut events) = Session::connect(Ipv4Addr::LOCALHOST, sim.port()).await.unwrap();
     // The session waits for its events to be collected.
     tokio::spawn(async move { while events.recv().await.is_some() {} });
-    assert!(!session.state().await.unwrap().complete);
-    let state = tokio::time::timeout(Duration::from_secs(20), async {
+    (sim, session)
+}
+
+async fn complete_state(session: &Session) -> MixerState {
+    let wait = async {
         loop {
             let state = session.state().await.unwrap();
             if state.complete {
@@ -232,21 +305,54 @@ async fn a_scene_is_compared_with_a_live_mixer() {
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-    })
-    .await
-    .unwrap();
-
-    let read = |address: &str| {
-        state.values.get(address).map(|value| match value.clone() {
-            osc::Value::Float(v) => Value::Float(v),
-            osc::Value::Int(v) => Value::Int(v),
-            osc::Value::Text(v) => Value::Text(v),
-        })
     };
+    tokio::time::timeout(Duration::from_secs(20), wait).await.unwrap()
+}
+
+/// The whole way: a mixer over the network, its state, and a file.
+#[tokio::test]
+async fn a_scene_is_compared_with_a_live_mixer() {
+    let (_sim, session) = connected().await;
+    assert!(!session.state().await.unwrap().complete);
+    let state = complete_state(&session).await;
+    let read = |address: &str| state.values.get(address).cloned().map(from_mixer);
     let on_the_mixer = Document::build(xair_files::Kind::Scene, read).unwrap();
     assert_eq!(changes(&on_the_mixer, "", read), vec![]);
 
     let list = changes(&scene(), "", read);
     assert!(list.len() > 100);
     assert!(list.iter().all(|c| c.before.is_some() || c.part == Part::Effects));
+}
+
+/// Sends a scene without its gains, then compares again.
+#[tokio::test]
+async fn a_scene_is_sent_and_only_what_was_left_out_still_differs() {
+    let (sim, session) = connected().await;
+    let file = scene_with(&["/headamp/01 +20.0 OFF"]);
+    let state = complete_state(&session).await;
+    let mut list = changes(&file, "", |address| state.values.get(address).cloned().map(from_mixer));
+    let left_out: Vec<String> =
+        list.iter().filter(|c| !c.part.chosen_at_first()).map(|c| c.address.clone()).collect();
+    assert!(left_out.contains(&"/headamp/01/gain".to_owned()));
+    list.retain(|change| change.part.chosen_at_first());
+
+    let total = list.len();
+    let to_send = stages(list)
+        .into_iter()
+        .map(|stage| session::Stage {
+            must_arrive: stage.must_arrive,
+            values: stage.changes.into_iter().map(|c| (c.address, to_mixer(c.after))).collect(),
+        })
+        .collect();
+    let gain = sim.get("/headamp/01/gain");
+    let started = std::time::Instant::now();
+    let report = session.send_stages(to_send).await.unwrap();
+    println!("{total} values took {:?}", started.elapsed());
+    assert_eq!((report.end, report.confirmed), (SendEnd::Finished, total), "{:?}", report.failed);
+
+    let state = complete_state(&session).await;
+    let still = changes(&file, "", |address| state.values.get(address).cloned().map(from_mixer));
+    let still: Vec<String> = still.into_iter().map(|c| c.address).collect();
+    assert_eq!(still, left_out);
+    assert_eq!(sim.get("/headamp/01/gain"), gain);
 }

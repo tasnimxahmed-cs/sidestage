@@ -15,7 +15,9 @@ export type MixerEvent =
   | { type: "link"; link: LinkState }
   | { type: "params"; values: [string, Value][] }
   | { type: "meters"; id: number; values: number[] }
-  | { type: "sync"; done: number; total: number };
+  | { type: "sync"; done: number; total: number }
+  /** Progress of sending a file. No screen sends one yet. */
+  | { type: "sending"; done: number; total: number };
 
 /** The one seam between the interface and whatever is providing a mixer. */
 export interface Transport {

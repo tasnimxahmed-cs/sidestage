@@ -1,7 +1,7 @@
 //! A pretend XR18: answers reads and writes, pushes changes to other clients,
 //! streams meters and recalls snapshots. It can also misbehave on purpose.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -25,6 +25,7 @@ struct Shared {
     silent: AtomicBool,
     /// Ignore every n-th incoming packet. 0 ignores none.
     drop_every: AtomicU32,
+    refused: Mutex<HashSet<String>>,
 }
 
 impl Shared {
@@ -54,6 +55,7 @@ impl Sim {
             params: Mutex::new(opening_state()),
             silent: AtomicBool::new(false),
             drop_every: AtomicU32::new(0),
+            refused: Mutex::new(HashSet::new()),
         });
         let desk = Desk {
             socket,
@@ -84,6 +86,14 @@ impl Sim {
     /// Loses every n-th incoming packet. 0 loses none.
     pub fn set_drop_every(&self, n: u32) {
         self.shared.drop_every.store(n, Ordering::Relaxed);
+    }
+}
+
+impl Sim {
+    /// Ignores every attempt to change this parameter.
+    pub fn refuse(&self, address: &str) {
+        let mut refused = self.shared.refused.lock().unwrap_or_else(PoisonError::into_inner);
+        refused.insert(address.to_owned());
     }
 }
 
@@ -163,6 +173,12 @@ impl Desk {
             return;
         };
         let Ok(value) = registry().check(&address, value) else { return };
+        let refused = |shared: &Shared| {
+            shared.refused.lock().unwrap_or_else(PoisonError::into_inner).contains(&address)
+        };
+        if refused(&self.shared) {
+            return;
+        }
         match (address.as_str(), &value) {
             ("/-snap/load", Value::Int(slot)) => self.recall(*slot).await,
             ("/-snap/save", Value::Int(slot)) => self.store(*slot).await,
@@ -180,7 +196,11 @@ impl Desk {
             }
             _ => {
                 self.send(&message, from).await;
-                self.change(address, value, Some(from)).await;
+                let differs = self.shared.params().get(&address) != Some(&value);
+                self.change(address.clone(), value, Some(from)).await;
+                if differs && address.starts_with("/fx/") && address.ends_with("/type") {
+                    self.reset_effect(address.trim_end_matches("type")).await;
+                }
             }
         }
     }
@@ -193,6 +213,14 @@ impl Desk {
             if Some(*client) != author && seen.elapsed() < CLIENT_TIMEOUT {
                 self.send(&message, *client).await;
             }
+        }
+    }
+
+    /// A new effect starts with its own settings. How the real mixer picks them is
+    /// not known, so these are all the same.
+    async fn reset_effect(&self, slot: &str) {
+        for setting in registry().iter().filter(|p| p.address.starts_with(&format!("{slot}par/"))) {
+            self.change(setting.address.clone(), Value::Float(0.5), None).await;
         }
     }
 
