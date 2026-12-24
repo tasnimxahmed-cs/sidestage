@@ -21,6 +21,10 @@ pub enum Kind {
     Text {
         max_len: usize,
     },
+    /// A setting of an effect: a Float or an Int, depending on the effect loaded.
+    /// Only `xair-files` knows which. JSON cannot tell 1 from 1.0, so the
+    /// interface must not write these itself.
+    Effect,
     /// Causes something to happen instead of holding a value. Never read back.
     Trigger {
         min: i32,
@@ -34,6 +38,8 @@ pub enum Tier {
     Surface,
     Detail,
     Library,
+    /// Only needed for scene files, so it never holds up anything on screen.
+    Files,
 }
 
 #[derive(Debug, Clone)]
@@ -78,6 +84,9 @@ impl Registry {
             // JSON does not tell 1 from 1.0.
             (Kind::Float, Value::Int(v @ 0..=1)) => Ok(Value::Float(v as f32)),
             (Kind::Float, Value::Float(_) | Value::Int(_)) => Err(out_of_range()),
+            (Kind::Effect, Value::Float(v)) if (0.0..=1.0).contains(&v) => Ok(Value::Float(v)),
+            (Kind::Effect, Value::Int(v @ 0..=MAX_EFFECT_CHOICE)) => Ok(Value::Int(v)),
+            (Kind::Effect, Value::Float(_) | Value::Int(_)) => Err(out_of_range()),
             (Kind::Int { min, max } | Kind::Trigger { min, max }, Value::Int(v)) => {
                 if (min..=max).contains(&v) { Ok(Value::Int(v)) } else { Err(out_of_range()) }
             }
@@ -100,13 +109,21 @@ pub fn registry() -> &'static Registry {
 
 const ON_OFF: Kind = Kind::Int { min: 0, max: 1 };
 const FLOAT: Kind = Kind::Float;
+/// The longest list of choices any effect setting has is 20.
+const MAX_EFFECT_CHOICE: i32 = 19;
+/// The graphic EQ's bands are named after their frequencies.
+const GRAPHIC_BANDS: [&str; 31] = [
+    "20", "25", "31.5", "40", "50", "63", "80", "100", "125", "160", "200", "250", "315", "400",
+    "500", "630", "800", "1k", "1k25", "1k6", "2k", "2k5", "3k15", "4k", "5k", "6k3", "8k", "10k",
+    "12k5", "16k", "20k",
+];
 
 const fn choice(max: i32) -> Kind {
     Kind::Int { min: 0, max }
 }
 
 fn build() -> Registry {
-    let mut all: Vec<Param> = Vec::with_capacity(2_400);
+    let mut all: Vec<Param> = Vec::with_capacity(3_100);
     let mut add = |tier: Tier, base: &str, leaves: &[(&str, Kind)]| {
         for (leaf, kind) in leaves {
             all.push(Param { address: format!("{base}/{leaf}"), kind: *kind, tier });
@@ -239,6 +256,95 @@ fn build() -> Registry {
         add(Tier::Library, &format!("/-snap/{snap:02}"), &[("name", Kind::Text { max_len: 31 })]);
     }
 
+    // From here on: what a scene file holds beyond the above.
+    let filter = [("on", ON_OFF), ("type", choice(8)), ("f", FLOAT)];
+    for base in channels.iter().chain(&returns) {
+        for send in 1..=10 {
+            add(Tier::Files, &format!("{base}/mix/{send:02}"), &[("grpon", ON_OFF)]);
+            // Sends 1 to 6 are buses. The odd one of each pair holds the pan.
+            if send <= 6 && send % 2 == 1 {
+                add(Tier::Files, &format!("{base}/mix/{send:02}"), &[("pan", FLOAT)]);
+            }
+        }
+        add(Tier::Files, &format!("{base}/preamp"), &[("rtntrim", FLOAT), ("rtnsw", ON_OFF)]);
+    }
+    for base in &channels {
+        add(Tier::Files, &format!("{base}/config"), &[("rtnsrc", choice(17))]);
+        add(Tier::Files, &format!("{base}/gate"), &[("keysrc", choice(22))]);
+        add(Tier::Files, &format!("{base}/gate/filter"), &filter);
+        add(Tier::Files, &format!("{base}/automix"), &[("group", choice(2)), ("weight", FLOAT)]);
+    }
+    for base in &returns {
+        add(Tier::Files, &format!("{base}/config"), &[("rtnsrc", choice(8))]);
+    }
+    for base in channels.iter().chain(&buses).chain([&main]) {
+        let slots = if base == &main { 4 } else { 8 };
+        add(Tier::Files, &format!("{base}/dyn/filter"), &filter);
+        add(Tier::Files, &format!("{base}/insert"), &[("on", ON_OFF), ("fxslot", choice(slots))]);
+        if base != &main {
+            add(Tier::Files, &format!("{base}/dyn"), &[("keysrc", choice(22))]);
+        }
+    }
+    for base in buses.iter().chain([&main]) {
+        add(Tier::Files, &format!("{base}/geq"), &GRAPHIC_BANDS.map(|band| (band, FLOAT)));
+    }
+    for input in 19..=24 {
+        add(Tier::Files, &format!("/headamp/{input:02}"), &[("gain", FLOAT)]);
+    }
+
+    for pair in ["1-2", "3-4", "5-6", "7-8", "9-10", "11-12", "13-14", "15-16"] {
+        add(Tier::Files, "/config/chlink", &[(pair, ON_OFF)]);
+    }
+    for pair in ["1-2", "3-4", "5-6"] {
+        add(Tier::Files, "/config/buslink", &[(pair, ON_OFF)]);
+    }
+    for what in ["preamp", "eq", "dyn", "fdrmute"] {
+        add(Tier::Files, "/config/linkcfg", &[(what, ON_OFF)]);
+    }
+    for group in ["amixenable", "amixlock"] {
+        add(Tier::Files, &format!("/config/{group}"), &[("X", ON_OFF), ("Y", ON_OFF)]);
+    }
+    add(
+        Tier::Files,
+        "/config/solo",
+        &[
+            ("level", FLOAT),
+            ("source", choice(14)),
+            ("sourcetrim", FLOAT),
+            ("chmode", choice(1)),
+            ("busmode", choice(1)),
+            ("dimatt", FLOAT),
+            ("dim", ON_OFF),
+            ("mono", ON_OFF),
+            ("mute", ON_OFF),
+            ("dimpfl", ON_OFF),
+        ],
+    );
+
+    for output in 1..=2 {
+        add(Tier::Files, &format!("/routing/main/{output:02}"), &[("src", choice(10))]);
+    }
+    for (group, count, sources) in [("aux", 6, 55), ("p16", 16, 55), ("usb", 18, 37)] {
+        for output in 1..=count {
+            let route = [("src", choice(sources)), ("pos", choice(10))];
+            add(Tier::Files, &format!("/routing/{group}/{output:02}"), &route);
+        }
+    }
+
+    // Last of all, in case a mixer does not answer for settings an effect lacks.
+    for slot in 1..=4 {
+        add(Tier::Files, &format!("/fx/{slot}"), &[("type", choice(60)), ("insert", ON_OFF)]);
+    }
+    for slot in 1..=4 {
+        for setting in 1..=64 {
+            add(
+                Tier::Files,
+                &format!("/fx/{slot}/par"),
+                &[(&format!("{setting:02}"), Kind::Effect)],
+            );
+        }
+    }
+
     all.sort_by_key(|p| p.tier);
     let index = all.iter().enumerate().map(|(i, p)| (p.address.clone(), i)).collect();
     Registry { ordered: all, index }
@@ -281,5 +387,9 @@ mod tests {
         assert!(r.check("/ch/01/mix/on", Value::Text("on".into())).is_err());
         assert!(r.check("/ch/01/config/name", Value::Text("x".repeat(17))).is_err());
         assert!(r.check("/-snap/load", Value::Int(0)).is_err());
+        assert_eq!(r.check("/fx/1/par/01", Value::Float(0.5)), Ok(Value::Float(0.5)));
+        assert_eq!(r.check("/fx/1/par/01", Value::Int(4)), Ok(Value::Int(4)));
+        assert!(r.check("/fx/1/par/01", Value::Int(20)).is_err());
+        assert!(r.check("/fx/1/par/01", Value::Text("HALL".into())).is_err());
     }
 }

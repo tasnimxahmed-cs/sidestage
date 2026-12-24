@@ -351,7 +351,7 @@ pub fn opening_state() -> Params {
         .iter()
         .filter_map(|p| {
             let value = match p.kind {
-                Kind::Float => Value::Float(0.0),
+                Kind::Float | Kind::Effect => Value::Float(0.0),
                 Kind::Int { min, .. } => Value::Int(min),
                 Kind::Text { .. } => Value::Text(String::new()),
                 Kind::Trigger { .. } => return None,
@@ -394,8 +394,9 @@ pub fn opening_state() -> Params {
         }
         put(format!("{ch}/dyn/on"), int(i32::from(i < 13)));
     }
-    put("/headamp/17/gain".into(), float(0.375));
-    put("/headamp/18/gain".into(), float(0.375));
+    for input in 17..=24 {
+        put(format!("/headamp/{input:02}/gain"), float(0.375));
+    }
 
     let strips = (1..=16).map(|n| format!("/ch/{n:02}"));
     let masters = (1..=6).map(|n| format!("/bus/{n}")).chain(["/lr".to_owned()]);
@@ -442,7 +443,7 @@ pub fn opening_state() -> Params {
     put("/ch/01/eq/3/g".into(), float(0.63));
     put("/ch/02/eq/1/g".into(), float(0.6));
 
-    let fx = ["Hall", "Plate", "Delay", ""];
+    let fx = ["Hall", "Room", "Delay", ""];
     for n in 1..=4 {
         put(format!("/rtn/{n}/config/name"), text(fx[n - 1]));
         put(format!("/fxsend/{n}/config/name"), text(fx[n - 1]));
@@ -475,12 +476,57 @@ pub fn opening_state() -> Params {
     put("/lr/mix/fader".into(), float(0.7));
     put("/lr/mix/pan".into(), float(0.5));
 
+    put_file_values(&mut put);
+
     for (i, name) in SCENES.iter().enumerate() {
         put(format!("/-snap/{:02}/name", i + 1), text(name));
     }
     put("/-snap/index".into(), int(2));
     put("/-snap/name".into(), text(SCENES[1]));
     params
+}
+
+/// Sensible values for what only scene files use: trims at 0 dB, pans centered,
+/// inputs and outputs patched one to one.
+fn put_file_values(put: &mut impl FnMut(String, Value)) {
+    let centered = |leaf: &str| {
+        ["/rtntrim", "/automix/weight", "/mix/01/pan", "/mix/03/pan", "/mix/05/pan"]
+            .iter()
+            .any(|end| leaf.ends_with(end))
+            || leaf.contains("/geq/")
+            || leaf.contains("/par/")
+    };
+    for param in registry().iter().filter(|p| centered(&p.address)) {
+        put(param.address.clone(), Value::Float(0.5));
+    }
+    for n in 1..=16 {
+        put(format!("/ch/{n:02}/config/rtnsrc"), Value::Int(n - 1));
+        put(format!("/routing/p16/{n:02}/src"), Value::Int(n - 1));
+        put(format!("/routing/usb/{n:02}/src"), Value::Int(n - 1));
+    }
+    for n in 1..=4 {
+        put(format!("/rtn/{n}/config/rtnsrc"), Value::Int(n - 1));
+    }
+    put("/rtn/aux/config/rtnsrc".into(), Value::Int(8));
+    for n in 1..=6 {
+        put(format!("/routing/aux/{n:02}/src"), Value::Int(25 + n));
+        put(format!("/routing/aux/{n:02}/pos"), Value::Int(10));
+    }
+    put("/routing/main/02/src".into(), Value::Int(1));
+    put("/routing/usb/17/src".into(), Value::Int(36));
+    put("/routing/usb/18/src".into(), Value::Int(37));
+    put("/config/solo/source".into(), Value::Int(3));
+    put("/config/solo/sourcetrim".into(), Value::Float(0.6));
+    put("/config/solo/dimatt".into(), Value::Float(0.5));
+
+    // Hall, room and delay, named to match the FX returns. The fourth is spare.
+    for (slot, kind) in [(1, 0), (2, 2), (3, 20), (4, 0)] {
+        put(format!("/fx/{slot}/type"), Value::Int(kind));
+    }
+    // The delay's mode and note lengths are choices, not positions.
+    for (setting, choice) in [(3, 0), (4, 4), (5, 4)] {
+        put(format!("/fx/3/par/{setting:02}"), Value::Int(choice));
+    }
 }
 
 /// Something visibly different for each scene that was never really saved.
