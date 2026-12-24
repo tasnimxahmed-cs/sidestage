@@ -4,6 +4,11 @@
   box-sizing: border-box;
 }
 
+/* Windows always shows scrollbars, and draws them bright unless told otherwise. */
+* {
+  scrollbar-color: var(--edge) transparent;
+}
+
 html,
 body,
 #root {
@@ -724,7 +729,8 @@ input.readout {
 
 .picker {
   flex: none;
-  width: 158px;
+  width: 162px;
+  padding-right: 4px;
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -772,6 +778,7 @@ input.readout {
 .channel-detail {
   flex: 1;
   min-width: 0;
+  padding-right: 6px;
   overflow-y: auto;
   scrollbar-width: thin;
   display: grid;

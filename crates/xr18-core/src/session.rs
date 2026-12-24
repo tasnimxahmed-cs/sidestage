@@ -158,6 +158,13 @@ async fn greet(socket: &UdpSocket, mixer: SocketAddr) -> Option<MixerInfo> {
     timeout(CONNECT_TIMEOUT, ask).await.ok()
 }
 
+/// Windows timers fire about every 15.6 ms, not every 10. Counting real time
+/// keeps reading equally fast there. The limit stops a burst after a stall.
+fn read_budget(elapsed: Duration) -> usize {
+    let earned = READS_PER_TICK as u128 * elapsed.as_micros() / TICK.as_micros();
+    earned.clamp(1, 2 * READS_PER_TICK as u128) as usize
+}
+
 struct Read {
     sent: Instant,
     attempts: u8,
@@ -193,6 +200,7 @@ struct Worker {
 
     writes: HashMap<String, Write>,
     resync_at: Option<Instant>,
+    last_pump: Instant,
     last_heard: Instant,
     last_probe: Instant,
     last_renew: Option<Instant>,
@@ -215,6 +223,7 @@ impl Worker {
             sync_reported: None,
             writes: HashMap::new(),
             resync_at: None,
+            last_pump: now,
             last_heard: now,
             last_probe: now,
             last_renew: None,
@@ -442,14 +451,16 @@ impl Worker {
     }
 
     fn pump_reads(&mut self, now: Instant) {
+        let mut budget = read_budget(now - self.last_pump);
+        self.last_pump = now;
         let overdue: Vec<String> = self
             .reads
             .iter()
             .filter(|(_, r)| now - r.sent >= READ_TIMEOUT)
             .map(|(a, _)| a.clone())
-            .take(READS_PER_TICK)
+            .take(budget)
             .collect();
-        let mut budget = READS_PER_TICK - overdue.len();
+        budget -= overdue.len();
         for address in overdue {
             let Some(read) = self.reads.get_mut(&address) else { continue };
             if read.attempts >= READ_ATTEMPTS {
@@ -495,5 +506,18 @@ impl Worker {
                 self.sync_reported = Some(done);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reading_keeps_pace_with_slow_timers() {
+        assert_eq!(read_budget(TICK), READS_PER_TICK);
+        assert_eq!(read_budget(Duration::from_micros(15_625)), 12);
+        assert_eq!(read_budget(Duration::ZERO), 1);
+        assert_eq!(read_budget(Duration::from_secs(5)), 2 * READS_PER_TICK);
     }
 }

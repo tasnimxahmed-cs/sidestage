@@ -1,0 +1,6 @@
+# The same bytes on Windows and macOS.
+* text=auto eol=lf
+
+# X AIR Edit files are compared byte for byte.
+*.scn -text
+*.chn -text
