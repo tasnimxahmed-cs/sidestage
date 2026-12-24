@@ -1,4 +1,4 @@
-import { mixer } from "./store";
+import type { MixerStore } from "./store";
 import { meterLength } from "./scale";
 
 /**
@@ -62,10 +62,13 @@ function wake() {
   requestAnimationFrame(draw);
 }
 
-export function attachBar(options: Pick<Bar, "packet" | "index" | "cover" | "peak" | "reduction">) {
+export function attachBar(
+  desk: MixerStore,
+  options: Pick<Bar, "packet" | "index" | "cover" | "peak" | "reduction">,
+) {
   const bar: Bar = { ...options, shown: 0, peakAt: 0, peakTime: 0 };
   bars.add(bar);
-  const stop = mixer().onMeters(options.packet, (values) => {
+  const stop = desk.onMeters(options.packet, (values) => {
     latest.set(options.packet, values);
     wake();
   });

@@ -2,12 +2,15 @@ import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app";
+import { initFiles } from "./lib/files";
 import { initStore } from "./lib/store";
 import { loadTransport } from "./lib/transport";
 import "./styles/tokens.css";
 import "./styles/app.css";
 
-const store = initStore(await loadTransport());
+const transport = await loadTransport();
+const store = initStore(transport);
+initFiles(transport.files);
 // The design preview has no mixer to look for.
 if (import.meta.env.MODE === "preview") await store.connect("demo");
 

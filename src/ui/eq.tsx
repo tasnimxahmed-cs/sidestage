@@ -1,13 +1,13 @@
 import { useCallback, useRef, useSyncExternalStore, type PointerEvent } from "react";
 import { curvePath, type Band } from "../lib/eq";
 import { clamp, formatHz, scales } from "../lib/scale";
-import { mixer, useNumber } from "../lib/store";
+import { useDesk, useNumber } from "../lib/store";
 import type { Strip } from "../lib/strips";
 import { useEditable } from "./controls";
 
 /** Reads all of a strip's EQ as one string, so a change redraws the curve once. */
 function useBands(strip: Strip): Band[] {
-  const store = mixer();
+  const store = useDesk();
   const addresses = Array.from({ length: strip.eqBands }, (_, i) =>
     ["type", "f", "g", "q"].map((leaf) => `${strip.base}/eq/${i + 1}/${leaf}`),
   );
@@ -62,6 +62,7 @@ export function EqGraph({
   selected: number;
   onSelect(band: number): void;
 }) {
+  const desk = useDesk();
   const bands = useBands(strip);
   const on = useNumber(`${strip.base}/eq/on`) === 1;
   const editable = useEditable();
@@ -76,10 +77,10 @@ export function EqGraph({
     const x = (event.clientX - box.left) / box.width - dragging.current.x;
     const y = (event.clientY - box.top) / box.height - dragging.current.y;
     const base = `${strip.base}/eq/${index + 1}`;
-    mixer().set(`${base}/f`, clamp(x, 0, 1));
+    desk.set(`${base}/f`, clamp(x, 0, 1));
     // Cuts have no gain to move.
     if (band.type !== 0 && band.type !== 5) {
-      mixer().set(`${base}/g`, scales.eqGain.toPosition((0.5 - y) * 36));
+      desk.set(`${base}/g`, scales.eqGain.toPosition((0.5 - y) * 36));
     }
   };
 

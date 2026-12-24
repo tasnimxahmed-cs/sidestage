@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { MixerStore } from "./store";
-import type { MixerEvent, MixerInfo, Transport } from "./types";
+import type { MixerEvent, MixerInfo } from "./types";
 
 const INFO: MixerInfo = { ip: "10.0.0.2", name: "Desk", model: "XR18", firmware: "1.22" };
 const FADER = "/ch/01/mix/fader";
@@ -12,7 +12,7 @@ let store: MixerStore;
 beforeEach(async () => {
   vi.useFakeTimers();
   sent = [];
-  const transport: Transport = {
+  const transport: MixerStore["transport"] = {
     discover: async () => [INFO],
     connect: async (_ip, onEvent) => ((emit = onEvent), INFO),
     connectDemo: async (onEvent) => ((emit = onEvent), INFO),

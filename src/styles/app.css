@@ -1167,6 +1167,283 @@ input.readout {
   color: var(--text-quiet);
 }
 
+/* ---- Files ------------------------------------------------------------------------- */
+
+.file {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.file ul,
+.file-warnings ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file-head,
+.file-foot,
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.file-head h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-head > .quiet {
+  flex: none;
+}
+
+.file-actions {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.file-foot {
+  justify-content: flex-end;
+}
+
+.file-foot .file-channel {
+  margin-right: auto;
+}
+
+.file-warnings {
+  flex: none;
+  max-height: 30vh;
+  overflow-y: auto;
+  padding: 12px 16px;
+  border-radius: var(--radius-medium);
+  background: var(--mute);
+  color: var(--on-accent);
+}
+
+.file-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 264px 1fr;
+  gap: 12px;
+}
+
+.file-parts,
+.file-changes {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.file-parts {
+  min-width: 0;
+  margin: 0;
+  padding: 6px 14px 10px;
+  border: 0;
+  border-radius: var(--radius-large);
+  background: var(--surface);
+}
+
+.file-parts legend {
+  float: left;
+  width: 100%;
+  padding: 8px 0;
+  font-weight: 650;
+}
+
+.file-part {
+  clear: both;
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+}
+
+.file-part[data-empty="true"] {
+  color: var(--text-quiet);
+}
+
+.file input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.file-changes > ul {
+  display: grid;
+  gap: var(--gap);
+}
+
+.file-group {
+  border-radius: var(--radius-medium);
+  background: var(--surface);
+}
+
+.file-group-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-left: 14px;
+}
+
+.file-group-open {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 16px;
+  text-align: left;
+}
+
+.file-group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+  font-weight: 650;
+}
+
+.file-arrow {
+  width: 8px;
+  height: 8px;
+  border: solid var(--text-quiet);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+[aria-expanded="true"] > .file-arrow {
+  transform: rotate(45deg);
+}
+
+.file-group > ul {
+  padding: 0 16px 10px 44px;
+}
+
+.file-change {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.file-change strong {
+  font-weight: 650;
+}
+
+.file-group[data-off="true"] .file-group-name,
+.file-change[data-off="true"] > * {
+  color: var(--text-quiet);
+  font-weight: 450;
+}
+
+.file-channel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-channel select {
+  height: 38px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+  background: var(--well);
+}
+
+.file-progress {
+  width: 200px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--raised);
+  overflow: hidden;
+}
+
+.file-progress > div {
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+}
+
+.file-start {
+  width: min(520px, 100%);
+  height: 100%;
+  margin: 0 auto;
+  overflow-y: auto;
+  display: grid;
+  align-content: center;
+  gap: 12px;
+}
+
+.file-start .card {
+  display: grid;
+  gap: 12px;
+}
+
+.file-start .button {
+  justify-self: start;
+}
+
+.connect-file {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding-top: 16px;
+  border-top: 1px solid var(--edge);
+}
+
+/* A blue frame around everything, so a file is never mistaken for the mixer. */
+.app-editing {
+  box-shadow: inset 0 0 0 4px var(--accent);
+}
+
+.edit-name {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.edit-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.edit-name .quiet {
+  flex: none;
+}
+
+.edit-note {
+  margin: 0 var(--pad) 8px;
+  padding: 6px 14px;
+  border-radius: var(--radius-small);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650;
+}
+
+.edit-problem {
+  margin: 0 var(--pad) 8px;
+}
+
+.edit-done {
+  font-weight: 700;
+}
+
 /* ---- Connect and dialogs -------------------------------------------------------------- */
 
 .connect {
@@ -1265,6 +1542,9 @@ input.readout {
   }
   .picker {
     width: 122px;
+  }
+  .file-body {
+    grid-template-columns: 232px 1fr;
   }
   .segments-sends .segments-label {
     display: none;

@@ -1,3 +1,4 @@
+import { demoFiles } from "./demo-files";
 import openingState from "./demo-state.json";
 import { faderToDb } from "./scale";
 import type { MixerEvent, MixerInfo, Transport, Value } from "./types";
@@ -104,5 +105,9 @@ export function browserDemo(): Transport {
         params.set(address, value);
       }
     },
+    files: demoFiles(params, (done, total) => {
+      emit({ type: "sending", done, total });
+      emit({ type: "params", values: [...params] });
+    }),
   };
 }

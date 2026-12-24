@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 import type { LinkState, MixerEvent, MixerInfo, Transport, Value } from "./types";
 
 export interface Status {
@@ -7,6 +7,8 @@ export interface Status {
   info?: MixerInfo;
   /** 0..1 while reading the mixer, 1 when finished. */
   sync: number;
+  /** 0..1 while a file is on its way to the mixer. */
+  sending?: number;
   demo: boolean;
 }
 
@@ -16,7 +18,7 @@ type MeterListener = (values: number[]) => void;
 const DISCONNECTED: Status = { phase: "disconnected", link: "online", sync: 0, demo: false };
 
 /**
- * Holds the mixer's state for the interface. Components subscribe to single
+ * Holds a desk's state for the interface: the mixer, or a file that is being edited. Components subscribe to single
  * addresses, so moving one fader re-renders one strip and nothing else.
  */
 export class MixerStore {
@@ -26,11 +28,12 @@ export class MixerStore {
   private meterListeners = new Map<number, Set<MeterListener>>();
   private outgoing = new Map<string, Value>();
   private flushScheduled = false;
+  private inFlight = new Set<Promise<void>>();
   /** Ignores events from a connection that has since been replaced. */
   private generation = 0;
   status: Status = DISCONNECTED;
 
-  constructor(readonly transport: Transport) {}
+  constructor(readonly transport: Pick<Transport, "discover" | "connect" | "connectDemo" | "disconnect" | "set">) {}
 
   get(address: string): Value | undefined {
     return this.values.get(address);
@@ -86,10 +89,34 @@ export class MixerStore {
   }
 
   private send(address: string, value: Value) {
-    this.transport.set(address, value).catch((error: unknown) => {
-      // Being offline is already on screen, and values are re-read afterwards.
-      if (this.status.link === "online") console.error(`Could not set ${address}:`, error);
-    });
+    const sent = this.transport
+      .set(address, value)
+      .catch((error: unknown) => {
+        // Being offline is already on screen, and values are re-read afterwards.
+        if (this.status.link === "online") console.error(`Could not set ${address}:`, error);
+      })
+      .finally(() => this.inFlight.delete(sent));
+    this.inFlight.add(sent);
+  }
+
+  /** Waits until every change made so far has been handed over. */
+  async settled() {
+    this.flush();
+    await Promise.all(this.inFlight);
+  }
+
+  /** Shows a file instead of a mixer. */
+  show(name: string, values: [string, Value][]) {
+    this.generation += 1;
+    this.values.clear();
+    this.outgoing.clear();
+    for (const [address, value] of values) this.values.set(address, value);
+    this.update({ phase: "connected", link: "online", info: { ip: "", name, model: "", firmware: "" }, sync: 1 });
+    this.listeners.forEach((set) => set.forEach((listener) => listener()));
+  }
+
+  setSending(sending: number | undefined) {
+    this.update({ sending });
   }
 
   private apply(address: string, value: Value) {
@@ -140,6 +167,9 @@ export class MixerStore {
       case "sync":
         this.update({ sync: event.total ? event.done / event.total : 1 });
         break;
+      case "sending":
+        this.update({ sending: event.total ? event.done / event.total : 1 });
+        break;
       case "link":
         if (event.link === "lost") this.outgoing.clear();
         this.update({ link: event.link });
@@ -155,8 +185,19 @@ export function mixer(): MixerStore {
   return current;
 }
 
+/** Set around the views that edit a file. Everywhere else it is the mixer. */
+export const DeskContext = createContext<MixerStore | undefined>(undefined);
+
+/**
+ * The desk a control belongs to. Controls must use this and not `mixer()`: a
+ * control drawn for a file then can never reach the mixer, and the reverse.
+ */
+export function useDesk(): MixerStore {
+  return useContext(DeskContext) ?? mixer();
+}
+
 function useValue(address: string): Value | undefined {
-  const store = mixer();
+  const store = useDesk();
   return useSyncExternalStore(
     useCallback((listener) => store.subscribe(address, listener), [store, address]),
     () => store.get(address),
@@ -174,7 +215,7 @@ export function useText(address: string): string {
 }
 
 export function useStatus(): Status {
-  const store = mixer();
+  const store = useDesk();
   return useSyncExternalStore(store.subscribeStatus, () => store.status);
 }
 
@@ -185,7 +226,7 @@ export function useKnown(address: string): boolean {
 
 /** Whether any of these switches is on. Pass the same array every time. */
 export function useAnyOn(addresses: string[]): boolean {
-  const store = mixer();
+  const store = useDesk();
   return useSyncExternalStore(
     useCallback(
       (listener) => {

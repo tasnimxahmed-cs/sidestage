@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { fileDesk, useFile } from "../lib/files";
 import { recall, remember } from "../lib/prefs";
 import { mixer, useStatus } from "../lib/store";
 import type { MixerInfo } from "../lib/types";
 
-export function ConnectView() {
+export function ConnectView({ onEdit }: { onEdit(): void }) {
+  const file = useFile();
   const status = useStatus();
   const [found, setFound] = useState<MixerInfo[]>();
   const [ip, setIp] = useState(() => recall("ip") ?? "");
@@ -26,6 +28,14 @@ export function ConnectView() {
     try {
       await mixer().connect(target);
       if (target !== "demo") remember("ip", target.ip);
+    } catch (error) {
+      setProblem(String(error));
+    }
+  };
+  const openFile = async () => {
+    setProblem(undefined);
+    try {
+      if (file.info || (await fileDesk().open())) onEdit();
     } catch (error) {
       setProblem(String(error));
     }
@@ -80,6 +90,12 @@ export function ConnectView() {
         <button className="button button-quiet" onClick={() => connect("demo")} disabled={busy}>
           Try it with a demo mixer
         </button>
+        <div className="connect-file">
+          <h2>Work without a mixer</h2>
+          <button className="button" onClick={openFile} disabled={busy}>
+            {file.info ? `Continue with ${file.info.name}` : "Open a scene or preset"}
+          </button>
+        </div>
       </div>
     </main>
   );

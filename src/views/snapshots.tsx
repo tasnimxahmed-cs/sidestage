@@ -1,4 +1,5 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
+import { useFile } from "../lib/files";
 import { mixer, useNumber } from "../lib/store";
 import { snapshotName } from "../lib/strips";
 import { Confirm, useEditable } from "../ui/controls";
@@ -24,6 +25,8 @@ export function SnapshotsView() {
   const names = useSnapshotNames();
   const current = useNumber("/-snap/index");
   const editable = useEditable();
+  // Saving now would keep half of the old mix and half of the file.
+  const sending = useFile().sending;
   const [selected, setSelected] = useState<number>();
   const [showEmpty, setShowEmpty] = useState(false);
   const [saving, setSaving] = useState<string>();
@@ -65,7 +68,7 @@ export function SnapshotsView() {
         </label>
         <button
           className="button"
-          disabled={!editable || !selected}
+          disabled={!editable || !selected || sending}
           onClick={() => selected && setSaving(nameOfSlot(selected))}
         >
           Save mix here

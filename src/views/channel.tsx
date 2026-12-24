@@ -1,12 +1,11 @@
 import { useState } from "react";
+import { COLORS } from "../lib/describe";
 import { COMP_RATIOS, EQ_TYPES, GATE_MODES, dbToFader, scales } from "../lib/scale";
-import { mixer, useNumber, useText } from "../lib/store";
+import { useDesk, useKnown, useNumber, useText } from "../lib/store";
 import { canSend, colorOf, detailed, headamp, nameOf, sendLevel, sendTargets, type Strip } from "../lib/strips";
 import { Choice, Meter, ParamSlider, Toggle, useEditable, useStripColor, useStripName } from "../ui/controls";
 import { EqGraph } from "../ui/eq";
 import { StripView } from "../ui/strip";
-
-const COLORS = ["None", "Red", "Green", "Yellow", "Blue", "Magenta", "Cyan", "White"];
 
 function PickerItem({ strip, active, onPick }: { strip: Strip; active: boolean; onPick(strip: Strip): void }) {
   const name = useStripName(strip);
@@ -20,12 +19,13 @@ function PickerItem({ strip, active, onPick }: { strip: Strip; active: boolean; 
 }
 
 function Identity({ strip }: { strip: Strip }) {
+  const desk = useDesk();
   const name = useText(nameOf(strip));
   const color = useNumber(colorOf(strip));
   const editable = useEditable(nameOf(strip));
   const [draft, setDraft] = useState<string>();
   const save = () => {
-    if (draft !== undefined && draft !== name) mixer().set(nameOf(strip), draft.trim());
+    if (draft !== undefined && draft !== name) desk.set(nameOf(strip), draft.trim());
     setDraft(undefined);
   };
   return (
@@ -50,7 +50,7 @@ function Identity({ strip }: { strip: Strip }) {
             title={label}
             aria-pressed={color % 8 === i}
             disabled={!editable}
-            onClick={() => mixer().set(colorOf(strip), i)}
+            onClick={() => desk.set(colorOf(strip), i)}
           />
         ))}
       </div>
@@ -61,13 +61,15 @@ function Identity({ strip }: { strip: Strip }) {
 function InputCard({ strip }: { strip: Strip }) {
   const source = useNumber(`${strip.base}/config/insrc`) + 1;
   const isMic = source <= 16;
+  // A preset does not say which input it is for, so it holds no gain either.
+  const patched = useKnown(`${strip.base}/config/insrc`);
   return (
     <section className="card">
       <header>
         <h2>Input</h2>
-        <span className="card-note">{isMic ? `Mic ${source}` : source <= 18 ? "Line in" : "No input"}</span>
+        {patched && <span className="card-note">{isMic ? `Mic ${source}` : source <= 18 ? "Line in" : "No input"}</span>}
       </header>
-      {source <= 18 && (
+      {patched && source <= 18 && (
         <ParamSlider
           address={`${headamp(source)}/gain`}
           label="Gain"
@@ -78,7 +80,7 @@ function InputCard({ strip }: { strip: Strip }) {
       <div className="card-toggles">
         <Toggle address={`${strip.base}/preamp/hpon`}>Low cut</Toggle>
         <Toggle address={`${strip.base}/preamp/invert`}>Flip polarity</Toggle>
-        {isMic && (
+        {patched && isMic && (
           <Toggle address={`${headamp(source)}/phantom`} tone="mute" confirm="Change 48 V phantom power? Mute the channel first, because it can pop loudly.">
             48 V
           </Toggle>
@@ -157,21 +159,31 @@ function EqCard({ strip }: { strip: Strip }) {
   );
 }
 
-export function ChannelView({ strip, onPick }: { strip: Strip; onPick(strip: Strip): void }) {
+export function ChannelView({
+  strip,
+  onPick,
+}: {
+  strip: Strip;
+  /** Left out for a preset, which has only one channel. */
+  onPick?(strip: Strip): void;
+}) {
+  const hasSends = useKnown(sendLevel(strip, "01"));
   return (
     <div className="channel">
-      <nav className="picker" aria-label="Channels">
-        {detailed.map((s) => (
-          <PickerItem key={s.id} strip={s} active={s.id === strip.id} onPick={onPick} />
-        ))}
-      </nav>
+      {onPick && (
+        <nav className="picker" aria-label="Channels">
+          {detailed.map((s) => (
+            <PickerItem key={s.id} strip={s} active={s.id === strip.id} onPick={onPick} />
+          ))}
+        </nav>
+      )}
       <div className="channel-detail" key={strip.id}>
         <Identity strip={strip} />
         <EqCard strip={strip} />
         {strip.kind === "channel" && <InputCard strip={strip} />}
         {strip.kind === "channel" && <GateCard strip={strip} />}
         {strip.compMeter !== undefined && <CompressorCard strip={strip} />}
-        {canSend(strip) && (
+        {canSend(strip) && (onPick || hasSends) && (
           <section className="card">
             <header>
               <h2>Sends</h2>
@@ -182,7 +194,7 @@ export function ChannelView({ strip, onPick }: { strip: Strip; onPick(strip: Str
           </section>
         )}
       </div>
-      <StripView key={strip.id} strip={strip} />
+      {onPick && <StripView key={`${strip.id} fader`} strip={strip} />}
     </div>
   );
 }

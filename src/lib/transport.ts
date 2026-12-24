@@ -1,5 +1,5 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
-import type { MixerEvent, MixerInfo, Transport } from "./types";
+import type { FileInfo, MixerEvent, MixerInfo, Transport } from "./types";
 
 function channelFor(onEvent: (event: MixerEvent) => void) {
   const channel = new Channel<MixerEvent>();
@@ -13,6 +13,18 @@ const desktop: Transport = {
   connectDemo: (onEvent) => invoke("connect_demo", { events: channelFor(onEvent) }),
   disconnect: () => invoke("disconnect"),
   set: (address, value) => invoke("set_param", { address, value }),
+  files: {
+    open: async () => (await invoke<FileInfo | null>("open_file")) ?? undefined,
+    capture: (channel) => invoke("capture_file", { channel }),
+    save: async (ask) => (await invoke<FileInfo | null>("save_file", { ask })) ?? undefined,
+    close: () => invoke("close_file"),
+    values: () => invoke("file_values"),
+    set: (address, value) => invoke("set_file_param", { address, value }),
+    compare: (channel) => invoke("compare_file", { channel }),
+    check: (channel, addresses) => invoke("check_file", { channel, addresses }),
+    send: (channel, addresses) => invoke("send_file", { channel, addresses }),
+    stop: () => invoke("stop_sending"),
+  },
 };
 
 /** The browser version exists for design work. It is left out of the real app. */

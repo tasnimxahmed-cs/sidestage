@@ -6,16 +6,19 @@ import { allStrips, channels, type Strip } from "./lib/strips";
 import { Toggle, useEditable } from "./ui/controls";
 import { ChannelView } from "./views/channel";
 import { ConnectView } from "./views/connect";
+import { EditView } from "./views/edit";
+import { FileView } from "./views/file";
 import { MixerView } from "./views/mixer";
 import { SnapshotsView } from "./views/snapshots";
 
 const SOLOS = allStrips.map((strip) => strip.solo);
 
-type View = "mixer" | "channel" | "snapshots";
+type View = "mixer" | "channel" | "snapshots" | "file";
 const VIEWS: { id: View; label: string }[] = [
   { id: "mixer", label: "Mixer" },
   { id: "channel", label: "Channel" },
   { id: "snapshots", label: "Snapshots" },
+  { id: "file", label: "File" },
 ];
 
 function useTheme() {
@@ -32,6 +35,7 @@ export function App() {
   const { theme, flip } = useTheme();
   const [view, setView] = useState<View>("mixer");
   const [strip, setStrip] = useState<Strip>(channels[0]!);
+  const [editing, setEditing] = useState(false);
   const editable = useEditable();
   const soloed = useAnyOn(SOLOS);
   const lost = status.link === "lost";
@@ -40,7 +44,19 @@ export function App() {
     if (lost || status.phase !== "connected") clearMeters();
   }, [lost, status.phase]);
 
-  if (status.phase !== "connected") return <ConnectView />;
+  const connected = status.phase === "connected";
+  if (editing) {
+    return (
+      <EditView
+        lost={connected && lost}
+        onDone={() => {
+          setEditing(false);
+          setView("file");
+        }}
+      />
+    );
+  }
+  if (!connected) return <ConnectView onEdit={() => setEditing(true)} />;
 
   return (
     <div className="app">
@@ -103,6 +119,7 @@ export function App() {
         )}
         {view === "channel" && <ChannelView strip={strip} onPick={setStrip} />}
         {view === "snapshots" && <SnapshotsView />}
+        {view === "file" && <FileView onEdit={() => setEditing(true)} />}
       </main>
     </div>
   );

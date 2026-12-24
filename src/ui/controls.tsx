@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { mixer, useKnown, useNumber, useStatus, useText } from "../lib/store";
+import { useDesk, useKnown, useNumber, useStatus, useText } from "../lib/store";
 import { DB_STEP, dbToFader, faderToDb, formatDb, nudge, parseDb, scales, type Scale } from "../lib/scale";
 import { colorOf, nameOf, type Strip } from "../lib/strips";
 import { attachBar } from "../lib/meter-loop";
@@ -28,18 +28,19 @@ export function Meter({
   index: number;
   reduction?: boolean;
 }) {
+  const desk = useDesk();
   const cover = useRef<HTMLDivElement>(null);
   const peak = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!cover.current) return;
-    return attachBar({
+    return attachBar(desk, {
       packet,
       index,
       reduction,
       cover: cover.current,
       peak: peak.current ?? undefined,
     });
-  }, [packet, index, reduction]);
+  }, [desk, packet, index, reduction]);
   return (
     <div className={reduction ? "meter meter-reduction" : "meter"} aria-hidden="true">
       <div className="meter-cover" ref={cover} />
@@ -52,6 +53,7 @@ const TICKS = [10, 5, 0, -5, -10, -20, -30, -40, -60];
 const LABELED = new Set([10, 0, -10, -30, -60]);
 
 export function Fader({ address, label }: { address: string; label: string }) {
+  const desk = useDesk();
   const value = useNumber(address);
   const editable = useEditable(address);
   const slide = useSlide({
@@ -60,7 +62,7 @@ export function Fader({ address, label }: { address: string; label: string }) {
     scale: scales.level,
     neutral: dbToFader(0),
     disabled: !editable,
-    onChange: (next) => mixer().set(address, next),
+    onChange: (next) => desk.set(address, next),
   });
   return (
     <div className="fader">
@@ -89,6 +91,7 @@ export function Fader({ address, label }: { address: string; label: string }) {
 
 /** Shows a level in dB. Click it to type an exact one. */
 export function LevelReadout({ address, label }: { address: string; label: string }) {
+  const desk = useDesk();
   const value = useNumber(address);
   const editable = useEditable(address);
   const [draft, setDraft] = useState<string>();
@@ -108,7 +111,7 @@ export function LevelReadout({ address, label }: { address: string; label: strin
   }
   const save = () => {
     const db = parseDb(draft);
-    if (db !== undefined) mixer().set(address, dbToFader(db));
+    if (db !== undefined) desk.set(address, dbToFader(db));
     setDraft(undefined);
   };
   return (
@@ -130,6 +133,7 @@ export function LevelReadout({ address, label }: { address: string; label: strin
 
 /** Moves a level to the next or previous multiple of 1.5 dB. */
 export function StepButton({ address, label, direction }: { address: string; label: string; direction: 1 | -1 }) {
+  const desk = useDesk();
   const value = useNumber(address);
   const editable = useEditable(address);
   return (
@@ -138,7 +142,7 @@ export function StepButton({ address, label, direction }: { address: string; lab
       disabled={!editable}
       aria-label={`${label} ${direction > 0 ? "up" : "down"} ${DB_STEP} dB`}
       title={`${direction > 0 ? "Up" : "Down"} ${DB_STEP} dB`}
-      onClick={() => mixer().set(address, nudge(scales.level, value, direction))}
+      onClick={() => desk.set(address, nudge(scales.level, value, direction))}
     >
       {direction > 0 ? "+" : "−"}
     </button>
@@ -159,6 +163,7 @@ export function ParamSlider({
   centered?: boolean;
   neutral?: number;
 }) {
+  const desk = useDesk();
   const value = useNumber(address);
   const editable = useEditable(address);
   const slide = useSlide({
@@ -167,7 +172,7 @@ export function ParamSlider({
     scale,
     neutral,
     disabled: !editable,
-    onChange: (next) => mixer().set(address, next),
+    onChange: (next) => desk.set(address, next),
   });
   const text = scale.format(scale.toUnit(value));
   const from = centered ? Math.min(0.5, value) : 0;
@@ -185,6 +190,7 @@ export function ParamSlider({
 }
 
 export function PanSlider({ address, label }: { address: string; label: string }) {
+  const desk = useDesk();
   const value = useNumber(address);
   const editable = useEditable(address);
   const slide = useSlide({
@@ -193,7 +199,7 @@ export function PanSlider({ address, label }: { address: string; label: string }
     scale: scales.pan,
     neutral: 0.5,
     disabled: !editable,
-    onChange: (next) => mixer().set(address, Math.abs(next - 0.5) < 0.012 ? 0.5 : next),
+    onChange: (next) => desk.set(address, Math.abs(next - 0.5) < 0.012 ? 0.5 : next),
   });
   const amount = Math.round((value - 0.5) * 200);
   const text = amount === 0 ? "Center" : `${Math.abs(amount)}% ${amount < 0 ? "left" : "right"}`;
@@ -223,12 +229,13 @@ export function Toggle({
   inverted?: boolean;
   confirm?: string;
 }) {
+  const desk = useDesk();
   const value = useNumber(address);
   const editable = useEditable(address);
   const [asking, setAsking] = useState(false);
   // Still shown while disconnected: a muted channel must never look live.
   const active = useKnown(address) && (inverted ? value === 0 : value === 1);
-  const flip = () => mixer().set(address, value === 1 ? 0 : 1);
+  const flip = () => desk.set(address, value === 1 ? 0 : 1);
   return (
     <>
       <button
@@ -253,6 +260,7 @@ export function Toggle({
 }
 
 export function Choice({ address, label, options }: { address: string; label: string; options: string[] }) {
+  const desk = useDesk();
   const value = useNumber(address);
   const editable = useEditable(address);
   return (
@@ -261,7 +269,7 @@ export function Choice({ address, label, options }: { address: string; label: st
       <select
         value={value}
         disabled={!editable}
-        onChange={(event) => mixer().set(address, Number(event.target.value))}
+        onChange={(event) => desk.set(address, Number(event.target.value))}
       >
         {options.map((option, i) => (
           <option key={option} value={i}>
@@ -299,6 +307,9 @@ export function Confirm({
         method="dialog"
         onSubmit={() => {
           onConfirm();
+          // Not left to the close event: it never comes if the dialog is removed first.
+          dialog.current?.close();
+          onClose();
         }}
       >
         <h2>{title}</h2>
