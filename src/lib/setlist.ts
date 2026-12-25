@@ -103,6 +103,14 @@ export class Setlist {
 
   private names = () => SLOTS.map((slot) => String(this.store.get(snapshotName(slot)) ?? ""));
 
+  /** All songs in the order of the show. None until it is known, because the one after could then be the wrong one. */
+  get songs(): Song[] {
+    if (!this.state.ready) return [];
+    const names = this.names();
+    const current = Number(this.store.get("/-snap/index") ?? 0);
+    return inOrder(names, this.state.songs, current).map((slot) => ({ slot, name: names[slot - 1] || `Snapshot ${slot}` }));
+  }
+
   /** Keeps this order. */
   arrange(order: number[]) {
     const names = this.names();

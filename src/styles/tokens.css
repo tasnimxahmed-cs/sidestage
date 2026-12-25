@@ -39,6 +39,10 @@
   --label-6: #7fdfe6;
   --label-7: #f3f5fa;
 
+  /* A QR code is dark on light in both themes, or a camera does not read it. */
+  --code-paper: #ffffff;
+  --code-ink: #10182b;
+
   --font: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
   --size-small: 0.8125rem;
   --size-body: 0.9375rem;

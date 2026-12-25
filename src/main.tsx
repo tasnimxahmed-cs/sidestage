@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./app";
 import { initFiles } from "./lib/files";
 import { paSolo } from "./lib/pa-solo";
+import { initRemote } from "./lib/remote";
 import { initRoster } from "./lib/roster";
 import { initSetlist } from "./lib/setlist";
 import { initStore } from "./lib/store";
@@ -16,7 +17,7 @@ const transport = await loadTransport();
 const store = initStore(transport);
 initFiles(transport.files);
 initRoster(transport.strips);
-initSetlist(transport.setlist);
+initRemote(transport.remote, initSetlist(transport.setlist));
 // Before connecting, so that it sees the connection begin.
 paSolo();
 // The design preview has no mixer to look for.

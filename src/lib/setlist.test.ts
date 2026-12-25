@@ -90,6 +90,19 @@ test("the order is saved for this mixer and comes back, once all names are read"
   expect(disk.get("Desk")).toEqual([]);
 });
 
+test("the phone is told no songs before all are known", async () => {
+  disk.set("Desk", [song(4), song(2)]);
+  await connect();
+  expect(list.songs).toEqual([]);
+  emit({ type: "sync", done: 2, total: 2 });
+  expect(list.songs.map(({ name }) => name)).toEqual(["Closer", "Opener", "Walk-in", "Ballad"]);
+  // Loaded, but without a name.
+  emit({ type: "params", values: [["/-snap/index", 9]] });
+  expect(list.songs.at(-1)).toEqual({ slot: 9, name: "Snapshot 9" });
+  await store.disconnect();
+  expect(list.songs).toEqual([]);
+});
+
 test("a song that is renamed here keeps its place", async () => {
   disk.set("Desk", [song(2), song(1)]);
   await connect();

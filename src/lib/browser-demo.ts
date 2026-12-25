@@ -3,9 +3,20 @@ import { demoStrips } from "./demo-strips";
 import openingState from "./demo-state.json";
 import { initialSettings } from "./effects";
 import { faderToDb } from "./scale";
-import type { MixerEvent, MixerInfo, Transport, Value } from "./types";
+import type { Invitation, MixerEvent, MixerInfo, RemoteAccess, Transport, Value } from "./types";
 
 const INFO: MixerInfo = { ip: "127.0.0.1", name: "Demo Mixer", model: "XR18", firmware: "1.22" };
+
+/** Looks like the remote, but a browser cannot serve a page to a phone. */
+function demoRemote(): RemoteAccess {
+  let invitation: Invitation | null = null;
+  const path = Array.from({ length: 29 * 29 }, (_, i) => ((i * 7919) % 13 < 6 ? `M${i % 29} ${Math.floor(i / 29)}h1v1h-1z` : "")).join("");
+  return {
+    read: async () => invitation,
+    turn: async (on) => (invitation = on ? { address: "http://192.168.1.20:1818", code: "ABCD2345", picture: { size: 29, path }, phones: 1 } : null),
+    songs: async () => {},
+  };
+}
 
 /** An in-browser stand-in for crates/xr18-sim, just rich enough to design against. */
 export function browserDemo(): Transport {
@@ -125,6 +136,7 @@ export function browserDemo(): Transport {
       emit({ type: "sending", done, total });
       emit({ type: "params", values: [...params] });
     }),
+    remote: demoRemote(),
     setlist: { read: async () => [], save: async () => {} },
     strips: demoStrips(params, async (values) => {
       for (const done of [0.25, 0.5, 0.75]) {

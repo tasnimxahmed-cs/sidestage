@@ -4,6 +4,7 @@ import { SLOTS, inOrder, isSlotOrder, setlist, useSetlist } from "../lib/setlist
 import { mixer, useNumber, useSending } from "../lib/store";
 import { snapshotName } from "../lib/strips";
 import { Confirm, useEditable } from "../ui/controls";
+import { RemoteButton } from "../ui/phone-remote";
 import { useReorder } from "../ui/reorder";
 
 const printable = (text: string) => text.replace(/[^\x20-\x7e]/g, "");
@@ -135,6 +136,7 @@ export function SnapshotsView() {
           <input type="checkbox" checked={showEmpty} onChange={(event) => setShowEmpty(event.target.checked)} />
           Show Empty Slots
         </label>
+        <RemoteButton />
         <button className="button" disabled={!ready || isSlotOrder(order)} onClick={() => setResetting(true)}>
           Slot Order
         </button>

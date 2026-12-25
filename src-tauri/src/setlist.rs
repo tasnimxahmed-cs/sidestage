@@ -6,6 +6,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use phone_remote::Song;
 use serde::{Deserialize, Serialize};
 
 use crate::files::{read_limited, replace_file};
@@ -31,21 +32,15 @@ pub enum SetlistProblem {
     Invalid,
 }
 
-/// The name shows later whether the slot still holds this song.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Song {
-    pub slot: u8,
-    pub name: String,
-}
-
 #[derive(Debug, Serialize, Deserialize)]
 struct Setlists {
     version: u32,
-    /// By the mixer's name, so that a borrowed mixer does not lose the order of one's own.
+    /// By the mixer's name, so that a borrowed mixer does not lose the order of one's own. A song's
+    /// name shows later whether the slot still holds it.
     mixers: BTreeMap<String, Vec<Song>>,
 }
 
-fn is_valid(songs: &[Song]) -> bool {
+pub fn is_valid(songs: &[Song]) -> bool {
     let mut seen = HashSet::new();
     songs.iter().all(|song| {
         SLOTS.contains(&song.slot)

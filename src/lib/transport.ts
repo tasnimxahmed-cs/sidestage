@@ -41,6 +41,11 @@ const desktop: Transport = {
     read: (mixer) => invoke<Song[]>("setlist", { mixer }),
     save: (mixer, songs) => invoke("save_setlist", { mixer, songs }),
   },
+  remote: {
+    read: () => invoke("remote"),
+    turn: (on) => invoke("set_remote", { on }),
+    songs: (songs) => invoke("remote_songs", { songs }),
+  },
 };
 
 /** The browser version exists for design work. It is left out of the real app. */

@@ -31,6 +31,27 @@ export interface Transport {
   files: FileAccess;
   strips: StripAccess;
   setlist: SetlistAccess;
+  remote: RemoteAccess;
+}
+
+/** What a phone needs to find its page. Mirrors `Invitation` in crates/phone-remote. */
+export interface Invitation {
+  /** Null if this computer is on no network. */
+  address: string | null;
+  code: string;
+  /** A QR code of address and code, as the path of an SVG this many units wide and high. */
+  picture: { size: number; path: string } | null;
+  /** How many have the page open now. */
+  phones: number;
+}
+
+export interface RemoteAccess {
+  /** Null while it is off. */
+  read(): Promise<Invitation | null>;
+  /** Each time it is turned on there is another code. */
+  turn(on: boolean): Promise<Invitation | null>;
+  /** The songs in the order of the show, for Next and Previous on the phone. */
+  songs(songs: Song[]): Promise<void>;
 }
 
 /** A snapshot in the order of the show. The name shows later whether the slot still holds this song. */

@@ -4,15 +4,18 @@
 mod file_commands;
 mod files;
 mod recognize;
+mod remote_commands;
 mod setlist;
 mod strip_commands;
 mod strips;
 
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use phone_remote::{Remote, Song, Stage};
 use serde::Serializer;
 use tauri::State;
 use tauri::ipc::Channel;
@@ -24,7 +27,7 @@ use xr18_core::session::{Event, Session, SessionError};
 use xr18_sim::Sim;
 
 use files::{FileProblem, OpenFile};
-use setlist::{SetlistProblem, Song};
+use setlist::SetlistProblem;
 use strips::StripProblem;
 
 #[derive(Debug, thiserror::Error)]
@@ -87,6 +90,11 @@ struct App {
     library: Mutex<()>,
     /// Strips read from a file, until someone says that they may replace the library.
     import: Mutex<Option<roster::Roster>>,
+    /// What a phone may know. Up to date even while the remote is off.
+    stage: Arc<Stage>,
+    remote: Mutex<Option<Remote>>,
+    /// Counts connections, so that late news of an earlier mixer is not taken for this one's.
+    connection: Arc<AtomicU64>,
 }
 
 impl App {
@@ -110,8 +118,14 @@ impl App {
         self.import.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn remote(&self) -> MutexGuard<'_, Option<Remote>> {
+        self.remote.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn disconnect(&self) {
         self.unmute().clear();
+        self.connection.fetch_add(1, Ordering::AcqRel);
+        self.stage.update(remote_commands::forget);
         if let Some(active) = self.active().take() {
             // A file on its way would otherwise keep the old connection alive.
             let _ = active.session.stop_sending();
@@ -129,8 +143,16 @@ impl App {
         self.disconnect();
         let (session, mut incoming) = Session::connect(ip, port).await?;
         let info = session.info.clone();
+        let (stage, connection) = (Arc::clone(&self.stage), Arc::clone(&self.connection));
+        let mine = connection.fetch_add(1, Ordering::AcqRel) + 1;
+        stage.update(remote_commands::begin);
         tauri::async_runtime::spawn(async move {
             while let Some(event) = incoming.recv().await {
+                stage.update(|show| {
+                    if connection.load(Ordering::Acquire) == mine {
+                        remote_commands::hear(show, &event);
+                    }
+                });
                 if events.send(event).is_err() {
                     break;
                 }
@@ -256,6 +278,9 @@ pub fn run() -> tauri::Result<()> {
             unmute_on_close,
             setlist,
             save_setlist,
+            remote_commands::remote,
+            remote_commands::set_remote,
+            remote_commands::remote_songs,
             file_commands::open_file,
             file_commands::capture_file,
             file_commands::save_file,
