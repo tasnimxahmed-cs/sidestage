@@ -14,7 +14,7 @@ const desktop: Transport = {
   disconnect: () => invoke("disconnect"),
   set: (address, value) => invoke("set_param", { address, value }),
   files: {
-    open: async () => (await invoke<FileInfo | null>("open_file")) ?? undefined,
+    open: async (kind) => (await invoke<FileInfo | null>("open_file", { kind })) ?? undefined,
     capture: (channel) => invoke("capture_file", { channel }),
     save: async (ask) => (await invoke<FileInfo | null>("save_file", { ask })) ?? undefined,
     close: () => invoke("close_file"),

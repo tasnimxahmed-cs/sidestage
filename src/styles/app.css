@@ -1216,6 +1216,10 @@ input.readout {
   margin-left: auto;
 }
 
+.file-row {
+  flex-wrap: wrap;
+}
+
 .file-foot {
   justify-content: flex-end;
 }
@@ -1320,6 +1324,13 @@ input.readout {
   text-overflow: ellipsis;
   white-space: pre;
   font-weight: 650;
+}
+
+.file-was {
+  margin-left: 10px;
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+  font-weight: 450;
 }
 
 .file-arrow {

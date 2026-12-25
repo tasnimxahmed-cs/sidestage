@@ -40,31 +40,6 @@ pub enum Part {
     Settings,
 }
 
-impl Part {
-    pub const ALL: [Self; 14] = [
-        Self::Names,
-        Self::Gain,
-        Self::Phantom,
-        Self::LowCut,
-        Self::Gate,
-        Self::Eq,
-        Self::Compressor,
-        Self::Faders,
-        Self::Mutes,
-        Self::Sends,
-        Self::Groups,
-        Self::Effects,
-        Self::Routing,
-        Self::Settings,
-    ];
-
-    /// Whether this part is chosen when a file is opened. Gain and 48 V are not:
-    /// they depend on the microphones of the day, not on the song.
-    pub fn chosen_at_first(self) -> bool {
-        !matches!(self, Self::Gain | Self::Phantom)
-    }
-}
-
 /// One value that would change.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Change {

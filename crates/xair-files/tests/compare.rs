@@ -217,12 +217,6 @@ fn every_parameter_belongs_to_the_right_part() {
 }
 
 #[test]
-fn gain_and_48_v_are_not_chosen_at_first() {
-    let left_out: Vec<Part> = Part::ALL.into_iter().filter(|p| !p.chosen_at_first()).collect();
-    assert_eq!(left_out, [Part::Gain, Part::Phantom]);
-}
-
-#[test]
 fn the_mix_only_gets_louder_once_everything_is_in_place() {
     // Slot 2 already holds a hall, so its settings fit slot 4 too.
     let text = std::str::from_utf8(SCENE).unwrap();
@@ -324,17 +318,18 @@ async fn a_scene_is_compared_with_a_live_mixer() {
     assert!(list.iter().all(|c| c.before.is_some() || c.part == Part::Effects));
 }
 
-/// Sends a scene without its gains, then compares again.
+/// Sends a scene without its gains and 48 V, then compares again.
 #[tokio::test]
 async fn a_scene_is_sent_and_only_what_was_left_out_still_differs() {
     let (sim, session) = connected().await;
     let file = scene_with(&["/headamp/01 +20.0 OFF"]);
     let state = complete_state(&session).await;
     let mut list = changes(&file, "", |address| state.values.get(address).cloned().map(from_mixer));
+    let leave_out = |part: Part| matches!(part, Part::Gain | Part::Phantom);
     let left_out: Vec<String> =
-        list.iter().filter(|c| !c.part.chosen_at_first()).map(|c| c.address.clone()).collect();
+        list.iter().filter(|c| leave_out(c.part)).map(|c| c.address.clone()).collect();
     assert!(left_out.contains(&"/headamp/01/gain".to_owned()));
-    list.retain(|change| change.part.chosen_at_first());
+    list.retain(|change| !leave_out(change.part));
 
     let total = list.len();
     let to_send = stages(list)

@@ -42,8 +42,10 @@ export function demoFiles(mixer: Map<string, Value>, onEvent: (done: number, tot
   };
 
   return {
-    open: async () =>
-      start("Closer with a beatbox solo.scn", "scene", [
+    open: async (kind) =>
+      kind === "preset"
+        ? start("Beatbox.chn", "preset", [["/ch/01/config/name", "[VP] ONE"], ["/ch/01/eq/2/g", 0.7], ["/ch/01/dyn/thr", 0.6]])
+        : start("Closer with a beatbox solo.scn", "scene", [
         ["/headamp/01/gain", 0.667],
         ["/ch/01/config/name", "[VP] ONE"],
         ["/ch/02/mix/on", 0],
@@ -53,12 +55,12 @@ export function demoFiles(mixer: Map<string, Value>, onEvent: (done: number, tot
         ["/ch/04/eq/2/g", 0.7],
         ["/lr/mix/fader", 0.75],
       ]),
-    capture: async (channel) => ({ ...start(channel ? "New preset.chn" : "New scene.scn", channel ? "preset" : "scene", []), changed: true }),
+    capture: async (channel) => ({ ...start(channel ? "New Channel Strip.chn" : "New Scene.scn", channel ? "preset" : "scene", []), changed: true }),
     save: async () => info && (info = { ...info, changed: false }),
     close: async () => void (info = undefined),
     values: async () => [...file],
     set: async (address, value) => void file.set(address, value),
-    compare: async () => ({ changes: changes(), leaveOut: ["gain", "phantom"] }),
+    compare: async () => changes(),
     check: async (_channel, addresses) =>
       addresses.includes("/headamp/01/gain")
         ? [{ type: "gainRises", input: 1, from: 12, to: 36, heardOn: { channels: [1, 2, 3], anyOpen: true } }]

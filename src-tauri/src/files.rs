@@ -6,7 +6,7 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use xair_files::compare::{self, Change, Part, Warning};
 use xair_files::{BuildError, Document, EditError, FileError, Kind, Value};
 use xr18_core::osc;
@@ -57,7 +57,7 @@ pub struct FileInfo {
     pub unread_effects: Vec<(String, String)>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FileKind {
     Scene,
@@ -71,14 +71,6 @@ impl FileKind {
             Self::Preset => "chn",
         }
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Comparison {
-    pub changes: Vec<Difference>,
-    /// Parts that are not chosen until the user chooses them.
-    #[serde(rename = "leaveOut")]
-    pub leave_out: Vec<Part>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -113,7 +105,7 @@ impl OpenFile {
     pub fn from_mixer(channel: Option<u8>, state: &MixerState) -> Result<Self, FileProblem> {
         let (kind, base, name) = match channel {
             None => (Kind::Scene, String::new(), "New Scene.scn"),
-            Some(n) => (Kind::ChannelPreset, channel_base(n)?, "New preset.chn"),
+            Some(n) => (Kind::ChannelPreset, channel_base(n)?, "New Channel Strip.chn"),
         };
         let read = |address: &str| mixer_value(state, &format!("{base}{address}"));
         let document = Document::build(kind, read)?;
@@ -167,16 +159,15 @@ impl OpenFile {
         Ok(self.document.set(own, &from_mixer(value))?)
     }
 
-    pub fn compare(&self, channel: u8, state: &MixerState) -> Result<Comparison, FileProblem> {
+    pub fn compare(&self, channel: u8, state: &MixerState) -> Result<Vec<Difference>, FileProblem> {
         let changes = self.changes(channel, state)?;
-        let changes = changes.into_iter().map(|change| Difference {
+        let differences = changes.into_iter().map(|change| Difference {
             address: change.address,
             part: change.part,
             before: change.before_text,
             after: change.after_text,
         });
-        let leave_out = Part::ALL.into_iter().filter(|part| !part.chosen_at_first()).collect();
-        Ok(Comparison { changes: changes.collect(), leave_out })
+        Ok(differences.collect())
     }
 
     /// What to warn about if only these addresses are sent. Remembers the answer:

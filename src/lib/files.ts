@@ -6,12 +6,12 @@ import type { FileAccess, FileInfo, Part, SendReport, Value } from "./types";
 export interface Choice {
   /** The channel a preset goes to. */
   channel: number;
-  /** Parts left out. Undefined until the first comparison says which start that way. */
-  leftParts?: ReadonlySet<Part>;
+  /** Parts left out. Nothing is, until someone unticks it. */
+  leftParts: ReadonlySet<Part>;
   leftGroups: ReadonlySet<string>;
 }
 
-const FRESH: Choice = { channel: 1, leftGroups: new Set() };
+const FRESH: Choice = { channel: 1, leftParts: new Set(), leftGroups: new Set() };
 
 export interface FileState {
   /** Changes with every file that is opened. */
@@ -73,8 +73,8 @@ export class FileDesk {
     this.update({ choice: { ...this.state.choice, ...choice } });
   }
 
-  async open() {
-    const info = await this.files.open();
+  async open(kind: FileInfo["kind"]) {
+    const info = await this.files.open(kind);
     return info && this.show(info);
   }
 
@@ -83,6 +83,18 @@ export class FileDesk {
     // A preset goes back to where it came from unless told otherwise.
     if (channel) this.choose({ channel });
     return info;
+  }
+
+  /** Saves the whole mixer as a scene and opens it. Without a place to save, nothing stays open. */
+  async saveScene() {
+    await this.files.capture();
+    let info: FileInfo | undefined;
+    try {
+      info = await this.files.save(true);
+    } finally {
+      if (!info) await this.files.close();
+    }
+    return info && this.show(info);
   }
 
   /** False if the dialog was cancelled. */
@@ -100,9 +112,7 @@ export class FileDesk {
 
   async compare(channel: number) {
     await this.desk.settled();
-    const comparison = await this.files.compare(channel);
-    if (!this.state.choice.leftParts) this.choose({ leftParts: new Set(comparison.leaveOut) });
-    return comparison;
+    return this.files.compare(channel);
   }
 
   check(channel: number, addresses: string[]) {

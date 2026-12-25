@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { fileDesk, useFile } from "../lib/files";
 import { recall, remember } from "../lib/prefs";
 import { mixer, useStatus } from "../lib/store";
-import type { MixerInfo } from "../lib/types";
+import type { FileInfo, MixerInfo } from "../lib/types";
 
 export function ConnectView({ onEdit }: { onEdit(): void }) {
   const file = useFile();
@@ -32,10 +32,10 @@ export function ConnectView({ onEdit }: { onEdit(): void }) {
       setProblem(String(error));
     }
   };
-  const openFile = async () => {
+  const openFile = async (kind: FileInfo["kind"]) => {
     setProblem(undefined);
     try {
-      if (file.info || (await fileDesk().open())) onEdit();
+      if (await fileDesk().open(kind)) onEdit();
     } catch (error) {
       setProblem(String(error));
     }
@@ -92,9 +92,20 @@ export function ConnectView({ onEdit }: { onEdit(): void }) {
         </button>
         <div className="connect-file">
           <h2>Work Without a Mixer</h2>
-          <button className="button" onClick={openFile} disabled={busy}>
-            {file.info ? `Continue with ${file.info.name}` : "Open a scene or preset"}
-          </button>
+          {file.info ? (
+            <button className="button" onClick={onEdit} disabled={busy}>
+              Continue with {file.info.name}
+            </button>
+          ) : (
+            <div className="file-row">
+              <button className="button" onClick={() => openFile("scene")} disabled={busy}>
+                Load Scene
+              </button>
+              <button className="button" onClick={() => openFile("preset")} disabled={busy}>
+                Load Channel Strip
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </main>

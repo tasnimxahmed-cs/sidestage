@@ -14,7 +14,7 @@ use xair_files::compare::Warning;
 use xr18_core::osc::Value;
 use xr18_core::session::{MixerState, SendReport, Session};
 
-use crate::files::{Comparison, FileInfo, FileProblem, OpenFile};
+use crate::files::{Difference, FileInfo, FileKind, FileProblem, OpenFile};
 use crate::{App, AppError};
 
 /// Reading the whole mixer takes about 4 s.
@@ -55,14 +55,19 @@ impl App {
 pub async fn open_file(
     app: State<'_, App>,
     window: WebviewWindow,
+    kind: FileKind,
 ) -> Result<Option<FileInfo>, AppError> {
+    let (title, filter) = match kind {
+        FileKind::Scene => ("Load Scene", "Scenes"),
+        FileKind::Preset => ("Load Channel Strip", "Channel Strips"),
+    };
     let (reply, answer) = oneshot::channel();
     window
         .dialog()
         .file()
         .set_parent(&window)
-        .set_title("Open a scene or preset")
-        .add_filter("Scenes and channel presets", &["scn", "chn"])
+        .set_title(title)
+        .add_filter(filter, &[kind.extension()])
         .pick_file(move |path| drop(reply.send(path)));
     let Some(path) = chosen(answer).await else { return Ok(None) };
     let file = OpenFile::read(&path)?;
@@ -138,7 +143,7 @@ pub fn set_file_param(app: State<'_, App>, address: String, value: Value) -> Res
 }
 
 #[tauri::command]
-pub async fn compare_file(app: State<'_, App>, channel: u8) -> Result<Comparison, AppError> {
+pub async fn compare_file(app: State<'_, App>, channel: u8) -> Result<Vec<Difference>, AppError> {
     let session = app.session()?;
     let state = complete_state(&session).await?;
     app.with_file(|file| file.compare(channel, &state))

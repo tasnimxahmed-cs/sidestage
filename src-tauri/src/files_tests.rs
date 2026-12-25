@@ -43,8 +43,8 @@ fn mixer() -> MixerState {
     MixerState { values: xr18_sim::opening_state(), complete: true }
 }
 
-fn all(comparison: &Comparison) -> Vec<String> {
-    comparison.changes.iter().map(|change| change.address.clone()).collect()
+fn all(changes: &[Difference]) -> Vec<String> {
+    changes.iter().map(|change| change.address.clone()).collect()
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn a_new_scene_equals_the_mixer() {
     let mut mixer = mixer();
     let file = OpenFile::from_mixer(None, &mixer).unwrap();
     assert!(file.info().changed && file.path().is_none());
-    assert_eq!(file.compare(1, &mixer).unwrap().changes, []);
+    assert_eq!(file.compare(1, &mixer).unwrap(), []);
     mixer.values.insert("/ch/02/mix/on".into(), osc::Value::Int(0));
     assert_eq!(all(&file.compare(1, &mixer).unwrap()), ["/ch/02/mix/on"]);
 }
@@ -142,12 +142,12 @@ fn a_preset_is_edited_as_channel_1_and_sent_to_any() {
     assert!(file.set("/ch/01/mix/fader", osc::Value::Float(0.5)).is_err());
 
     let comparison = file.compare(7, &mixer).unwrap();
-    assert!(comparison.changes.iter().all(|c| c.address.starts_with("/ch/07/")));
-    assert_eq!(comparison.changes[0].after, "\"[T1] NEW\"");
+    assert!(comparison.iter().all(|c| c.address.starts_with("/ch/07/")));
+    assert_eq!(comparison[0].after, "\"[T1] NEW\"");
     assert!(matches!(file.compare(17, &mixer), Err(FileProblem::BadChannel)));
     // From channel 7 to a preset and back.
     let copy = OpenFile::from_mixer(Some(7), &mixer).unwrap();
-    assert_eq!(copy.compare(7, &mixer).unwrap().changes, []);
+    assert_eq!(copy.compare(7, &mixer).unwrap(), []);
 }
 
 #[test]
@@ -155,8 +155,6 @@ fn only_what_was_chosen_is_sent() {
     let mixer = mixer();
     let folder = Folder::new();
     let mut file = OpenFile::read(&folder.with("Song.scn", SCENE)).unwrap();
-    let comparison = file.compare(1, &mixer).unwrap();
-    assert_eq!(comparison.leave_out, [Part::Gain, Part::Phantom]);
     let chosen = vec!["/ch/02/mix/fader".to_owned(), "/not/there".to_owned()];
     file.check(1, &chosen, &mixer).unwrap();
     let stages = file.stages(1, &chosen, &mixer).unwrap();
@@ -194,5 +192,5 @@ fn an_effect_that_is_not_understood_is_left_alone() {
     let file = OpenFile::read(&path).unwrap();
     assert_eq!(file.info().unread_effects.len(), 1);
     let comparison = file.compare(1, &mixer()).unwrap();
-    assert!(!comparison.changes.iter().any(|c| c.address.starts_with("/fx/4/")));
+    assert!(!comparison.iter().any(|c| c.address.starts_with("/fx/4/")));
 }

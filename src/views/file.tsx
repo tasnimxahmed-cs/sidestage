@@ -2,10 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { PARTS, GROUPS, describe, grouped, isUrgent, readable, stripOf, warningText, type ChangeGroup } from "../lib/describe";
 import { fileDesk, useFile } from "../lib/files";
 import { mixer, useStatus, useText } from "../lib/store";
-import { channels, nameOf } from "../lib/strips";
-import type { Comparison, FileInfo, Part, SendReport, Warning } from "../lib/types";
+import { channels, nameOf, type Strip } from "../lib/strips";
+import type { Change, FileInfo, Part, SendReport, Warning } from "../lib/types";
 import { Confirm, useEditable, useStripName } from "../ui/controls";
-import type { Strip } from "../lib/strips";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -58,22 +57,21 @@ function Start({ onEdit }: { onEdit(): void }) {
   return (
     <div className="file-start">
       <section className="card">
-        <h2>Open a file</h2>
-        <p className="quiet">
-          See what a scene or channel preset would change, choose the parts you want, then send them.
-        </p>
-        <button className="button button-primary" disabled={busy} onClick={() => run(() => fileDesk().open())}>
-          Open a scene or preset
-        </button>
+        <h2>Load from a File</h2>
+        <p className="quiet">You see what would change first. Nothing reaches the mixer until you send it.</p>
+        <div className="file-row">
+          <button className="button button-primary" disabled={busy} onClick={() => run(() => fileDesk().open("scene"))}>
+            Load Scene
+          </button>
+          <button className="button button-primary" disabled={busy} onClick={() => run(() => fileDesk().open("preset"))}>
+            Load Channel Strip
+          </button>
+        </div>
       </section>
       <section className="card">
-        <h2>Make a file from the mixer</h2>
-        <button
-          className="button"
-          disabled={busy || !editable}
-          onClick={() => run(async () => void (await fileDesk().capture()))}
-        >
-          New scene
+        <h2>Save from the Mixer</h2>
+        <button className="button" disabled={busy || !editable} onClick={() => run(() => fileDesk().saveScene())}>
+          Save Scene
         </button>
         <div className="file-row">
           <button
@@ -81,7 +79,7 @@ function Start({ onEdit }: { onEdit(): void }) {
             disabled={busy || !editable}
             onClick={() => run(async () => (await fileDesk().capture(channel), onEdit()))}
           >
-            New preset
+            New Channel Strip
           </button>
           <ChannelSelect label="from" value={channel} onChange={setChannel} />
         </div>
@@ -97,14 +95,29 @@ function Start({ onEdit }: { onEdit(): void }) {
   );
 }
 
-function StripTitle({ strip }: { strip: Strip }) {
-  const name = useStripName(strip);
+/** The name each strip would get, by its address. */
+const newNames = (changes: Change[]) =>
+  new Map(
+    changes
+      .filter((change) => change.address.endsWith("/config/name"))
+      .map((change) => [change.address, change.after.replace(/^"|"$/g, "")]),
+  );
+
+function StripTitle({ strip, incoming }: { strip: Strip; incoming?: string }) {
+  const present = useText(nameOf(strip));
+  const name = incoming ?? present;
   const number = strip.kind === "main" ? "" : strip.fallback;
-  return <>{name === strip.fallback || !number ? name : `${number}  ${name}`}</>;
+  return (
+    <>
+      {[number, name].filter(Boolean).join("  ") || strip.fallback}
+      {incoming !== undefined && present && <span className="file-was">was {present}</span>}
+    </>
+  );
 }
 
-function Group({ group, left, onTick, off }: {
+function Group({ group, left, onTick, off, incoming }: {
   group: ChangeGroup;
+  incoming?: string;
   /** Parts that are left out. */
   left: ReadonlySet<Part>;
   off: boolean;
@@ -123,7 +136,7 @@ function Group({ group, left, onTick, off }: {
           aria-label={`Include ${strip ? strip.fallback : GROUPS[group.id]}`}
         />
         <button className="file-group-open" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className="file-group-name">{strip ? <StripTitle strip={strip} /> : GROUPS[group.id]}</span>
+          <span className="file-group-name">{strip ? <StripTitle strip={strip} incoming={incoming} /> : GROUPS[group.id]}</span>
           <span className="quiet">{sent === group.changes.length ? sent : `${sent} of ${group.changes.length}`}</span>
           <span className="file-arrow" aria-hidden="true" />
         </button>
@@ -145,9 +158,12 @@ function Group({ group, left, onTick, off }: {
   );
 }
 
-function Warnings({ warnings }: { warnings: Warning[] }) {
+function Warnings({ warnings, names }: { warnings: Warning[]; names: ReadonlyMap<string, string> }) {
   const store = mixer();
-  const name = (channel: number) => String(store.get(`/ch/${String(channel).padStart(2, "0")}/config/name`) ?? "");
+  const name = (channel: number) => {
+    const address = nameOf(channels[channel - 1]!);
+    return names.get(address) ?? String(store.get(address) ?? "");
+  };
   const sorted = [...warnings].sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)));
   return (
     <div className="file-warnings" role="alert">
@@ -195,7 +211,6 @@ function notesFor(info: FileInfo) {
   return notes;
 }
 
-const NOTHING: ReadonlySet<never> = new Set<never>();
 const flipped = <T,>(set: ReadonlySet<T>, item: T): ReadonlySet<T> => {
   const next = new Set(set);
   if (!next.delete(item)) next.add(item);
@@ -204,10 +219,10 @@ const flipped = <T,>(set: ReadonlySet<T>, item: T): ReadonlySet<T> => {
 
 function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
   const { sending, report, choice } = useFile();
-  const { channel, leftParts, leftGroups } = choice;
+  const { channel, leftParts: left, leftGroups } = choice;
   const status = useStatus();
   const editable = useEditable();
-  const [comparison, setComparison] = useState<Comparison>();
+  const [changes, setChanges] = useState<Change[]>();
   const [round, setRound] = useState(0);
   const [checked, setChecked] = useState<{ chosen: string[]; warnings: Warning[] }>();
   const [asking, setAsking] = useState<"send" | "close">();
@@ -219,16 +234,16 @@ function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
   useEffect(() => {
     if (!editable) return;
     let current = true;
-    setComparison(undefined);
+    setChanges(undefined);
     void read(async () => {
       const result = await fileDesk().compare(channel);
-      if (current) setComparison(result);
+      if (current) setChanges(result);
     });
     return () => void (current = false);
   }, [channel, round, editable, read]);
 
-  const left = leftParts ?? (NOTHING as ReadonlySet<Part>);
-  const groups = useMemo(() => grouped(comparison?.changes ?? []), [comparison]);
+  const groups = useMemo(() => grouped(changes ?? []), [changes]);
+  const names = useMemo(() => newNames(changes ?? []), [changes]);
   const chosen = useMemo(
     () =>
       groups
@@ -239,14 +254,14 @@ function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
   );
   // The warnings depend on what is chosen, so each choice is checked afresh.
   useEffect(() => {
-    if (!comparison || !editable) return;
+    if (!changes || !editable) return;
     let current = true;
     void read(async () => {
       const warnings = await fileDesk().check(channel, chosen);
       if (current) setChecked({ chosen, warnings });
     });
     return () => void (current = false);
-  }, [comparison, chosen, channel, editable, read]);
+  }, [changes, chosen, channel, editable, read]);
   const warnings = checked?.chosen === chosen ? checked.warnings : undefined;
 
   const send = () =>
@@ -266,7 +281,7 @@ function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
     <div className="file">
       <header className="file-head">
         <h2 title={info.name}>{info.name}</h2>
-        <span className="quiet">{info.changed ? "Not Saved" : info.kind === "scene" ? "Scene" : "Channel preset"}</span>
+        <span className="quiet">{info.changed ? "Not Saved" : info.kind === "scene" ? "Scene" : "Channel Strip"}</span>
         <div className="file-actions">
           <button className="button" onClick={onEdit}>
             Edit
@@ -304,24 +319,25 @@ function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
         <fieldset className="file-parts" disabled={sending}>
           <legend>Send These Parts</legend>
           {PARTS.map(({ id, label }) => {
-            const count = comparison?.changes.filter((change) => change.part === id).length ?? 0;
+            const count = changes?.filter((change) => change.part === id).length ?? 0;
             return (
               <label key={id} className="file-part" data-empty={count === 0}>
                 <input type="checkbox" checked={!left.has(id)} onChange={() => fileDesk().choose({ leftParts: flipped(left, id) })} />
                 <span>{label}</span>
-                <span className="quiet">{comparison ? count : ""}</span>
+                <span className="quiet">{changes ? count : ""}</span>
               </label>
             );
           })}
         </fieldset>
         <div className="file-changes">
-          {!comparison && !unread && <p className="quiet">Comparing with {goal}…</p>}
-          {comparison && !groups.length && <p className="quiet">Nothing differs. {goal} already matches this file.</p>}
+          {!changes && !unread && <p className="quiet">Comparing with {goal}…</p>}
+          {changes && !groups.length && <p className="quiet">Nothing differs. {goal} already matches this file.</p>}
           <ul>
             {groups.map((group) => (
               <Group
                 key={group.id}
                 group={group}
+                incoming={names.get(`${group.id}/config/name`)}
                 left={left}
                 off={leftGroups.has(group.id)}
                 onTick={() => fileDesk().choose({ leftGroups: flipped(leftGroups, group.id) })}
@@ -331,7 +347,7 @@ function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
         </div>
       </div>
       {/* Below the lists, so that ticking a part does not move the next one. */}
-      {warnings && warnings.length > 0 && <Warnings warnings={warnings} />}
+      {warnings && warnings.length > 0 && <Warnings warnings={warnings} names={names} />}
       <footer className="file-foot">
         {info.kind === "preset" && <ChannelSelect label="Send To" value={channel} onChange={(n) => fileDesk().choose({ channel: n })} />}
         <button className="button button-quiet" disabled={sending || !editable} onClick={again}>
@@ -369,7 +385,7 @@ function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
           onClose={() => setAsking(undefined)}
         >
           {warnings.length > 0 ? (
-            <Warnings warnings={warnings} />
+            <Warnings warnings={warnings} names={names} />
           ) : (
             <p className="quiet">You will hear this at once. It cannot be undone, except by loading a snapshot.</p>
           )}

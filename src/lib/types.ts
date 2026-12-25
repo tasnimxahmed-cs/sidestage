@@ -31,6 +31,7 @@ export interface Transport {
 
 export interface FileInfo {
   name: string;
+  /** Presets are what the interface calls channel strips. */
   kind: "scene" | "preset";
   /** Has unsaved changes. */
   changed: boolean;
@@ -49,12 +50,6 @@ export interface Change {
   part: Part;
   before: string | null;
   after: string;
-}
-
-export interface Comparison {
-  changes: Change[];
-  /** Parts that start unticked. */
-  leaveOut: Part[];
 }
 
 export interface Listeners {
@@ -78,7 +73,7 @@ export interface SendReport {
 /** One file is open at a time. The desktop side picks paths, never the interface. */
 export interface FileAccess {
   /** Undefined if the dialog was cancelled. */
-  open(): Promise<FileInfo | undefined>;
+  open(kind: FileInfo["kind"]): Promise<FileInfo | undefined>;
   /** From the mixer: a scene, or a preset of one channel. */
   capture(channel?: number): Promise<FileInfo>;
   save(ask: boolean): Promise<FileInfo | undefined>;
@@ -86,7 +81,7 @@ export interface FileAccess {
   /** A preset's values are given as channel 1's. */
   values(): Promise<[string, Value][]>;
   set(address: string, value: Value): Promise<void>;
-  compare(channel: number): Promise<Comparison>;
+  compare(channel: number): Promise<Change[]>;
   check(channel: number, addresses: string[]): Promise<Warning[]>;
   send(channel: number, addresses: string[]): Promise<SendReport>;
   stop(): Promise<void>;
