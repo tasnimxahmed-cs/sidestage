@@ -1,9 +1,24 @@
 import { useState } from "react";
 import { COMP_RATIOS, EQ_TYPES, GATE_MODES, dbToFader, scales } from "../lib/scale";
 import { canInsert, insertSlot, slotOfReturn, useEffectIn } from "../lib/effects";
-import { useKnown, useNumber } from "../lib/store";
-import { buses, canSend, fxSends, headamp, lineIn, sections, sendLevel, sendTargets, type Strip } from "../lib/strips";
-import { Choice, Meter, ParamSlider, Toggle, useStripColor, useStripName } from "../ui/controls";
+import { mixer, useDesk, useKnown, useNumber } from "../lib/store";
+import {
+  SEND_TAPS,
+  buses,
+  canSend,
+  dcas,
+  fxSends,
+  groupBits,
+  hasGroups,
+  headamp,
+  lineIn,
+  sections,
+  sendLevel,
+  sendTap,
+  sendTargets,
+  type Strip,
+} from "../lib/strips";
+import { Choice, GroupToggle, ParamSlider, Reduction, Toggle, useEditable, useStripColor, useStripName } from "../ui/controls";
 import { EqGraph } from "../ui/eq";
 import { Identity } from "../ui/identity";
 import { InsertCard, MainSettings } from "../ui/effect";
@@ -39,6 +54,7 @@ function InputCard({ strip }: { strip: Strip }) {
           label="Gain"
           scale={isMic ? scales.micGain : scales.lineGain}
           neutral={isMic ? undefined : LINE_UNITY}
+          buttons
         />
       )}
       <ParamSlider address={`${strip.base}/preamp/hpf`} label="Low Cut Frequency" scale={scales.lowCut} />
@@ -63,21 +79,28 @@ function LineInCard() {
         <h2>Input</h2>
         <span className="card-note">{fromUsb ? "Listens to USB, so these are not in use" : "Line In"}</span>
       </header>
-      <ParamSlider address={`${headamp(17)}/gain`} label="Trim 17 (Left)" scale={scales.lineGain} neutral={LINE_UNITY} />
-      <ParamSlider address={`${headamp(18)}/gain`} label="Trim 18 (Right)" scale={scales.lineGain} neutral={LINE_UNITY} />
+      <ParamSlider address={`${headamp(17)}/gain`} label="Trim 17 (Left)" scale={scales.lineGain} neutral={LINE_UNITY} buttons />
+      <ParamSlider address={`${headamp(18)}/gain`} label="Trim 18 (Right)" scale={scales.lineGain} neutral={LINE_UNITY} buttons />
     </section>
   );
 }
 
+const GATE_MARKS = [0, 10, 20, 40, 60];
+const COMP_MARKS = [0, 3, 6, 12, 18, 24];
+
+/** A file has no sound, so its meters would only ever stand still. */
+const useHasSound = () => useDesk() === mixer();
+
 function GateCard({ strip }: { strip: Strip }) {
   const base = `${strip.base}/gate`;
+  const heard = useHasSound();
   return (
     <section className="card">
       <header>
         <h2>Gate</h2>
         <Toggle address={`${base}/on`} label="Gate On" />
-        {strip.gateMeter !== undefined && <Meter packet={6} index={strip.gateMeter} reduction />}
       </header>
+      {heard && strip.gateMeter !== undefined && <Reduction index={strip.gateMeter} marks={GATE_MARKS} />}
       <ParamSlider address={`${base}/thr`} label="Threshold" scale={scales.gateThreshold} />
       <ParamSlider address={`${base}/range`} label="Range" scale={scales.gateRange} />
       <ParamSlider address={`${base}/attack`} label="Attack" scale={scales.attack} />
@@ -90,13 +113,14 @@ function GateCard({ strip }: { strip: Strip }) {
 
 function CompressorCard({ strip }: { strip: Strip }) {
   const base = `${strip.base}/dyn`;
+  const heard = useHasSound();
   return (
     <section className="card">
       <header>
         <h2>Compressor</h2>
         <Toggle address={`${base}/on`} label="Compressor On" />
-        {strip.compMeter !== undefined && <Meter packet={6} index={strip.compMeter} reduction />}
       </header>
+      {heard && strip.compMeter !== undefined && <Reduction index={strip.compMeter} marks={COMP_MARKS} />}
       <ParamSlider address={`${base}/thr`} label="Threshold" scale={scales.compThreshold} />
       <ParamSlider address={`${base}/mgain`} label="Makeup Gain" scale={scales.compMakeup} neutral={0} />
       <ParamSlider address={`${base}/attack`} label="Attack" scale={scales.attack} />
@@ -108,9 +132,38 @@ function CompressorCard({ strip }: { strip: Strip }) {
   );
 }
 
+/** Whether a send follows the fader, the EQ, or neither. */
+function TapChoice({ address, label }: { address: string; label: string }) {
+  const desk = useDesk();
+  const value = useNumber(address);
+  const known = useKnown(address);
+  const editable = useEditable(address);
+  if (!known) return null;
+  return (
+    <select
+      className="tap"
+      aria-label={`${label} takes its sound from`}
+      title="Where this send takes its sound from"
+      value={value}
+      disabled={!editable}
+      onChange={(event) => desk.set(address, Number(event.target.value))}
+    >
+      {SEND_TAPS.map((tap, i) => (
+        <option key={tap} value={i}>
+          {tap}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 function SendRow({ strip, target, send }: { strip: Strip; target: Strip; send: string }) {
   const name = useStripName(target);
-  return <ParamSlider address={sendLevel(strip, send)} label={name} scale={scales.level} neutral={dbToFader(0)} />;
+  return (
+    <ParamSlider address={sendLevel(strip, send)} label={name} scale={scales.level} neutral={dbToFader(0)}>
+      <TapChoice address={sendTap(strip, send)} label={name} />
+    </ParamSlider>
+  );
 }
 
 /** An FX send, unless that effect is an insert and hears nothing from it. */
@@ -119,7 +172,11 @@ function FxSendRow({ strip, slot, send }: { strip: Strip; slot: number; send: st
   const effect = useEffectIn(slot);
   const insert = useNumber(`/fx/${slot}/insert`) === 1;
   if (insert) return <p className="card-note">FX {slot} ({effect?.name}) is an insert.</p>;
-  return <ParamSlider address={sendLevel(strip, send)} label={name} scale={scales.level} neutral={dbToFader(0)} />;
+  return (
+    <ParamSlider address={sendLevel(strip, send)} label={name} scale={scales.level} neutral={dbToFader(0)}>
+      <TapChoice address={sendTap(strip, send)} label={name} />
+    </ParamSlider>
+  );
 }
 
 function SendCards({ strip }: { strip: Strip }) {
@@ -142,6 +199,39 @@ function SendCards({ strip }: { strip: Strip }) {
         ))}
       </section>
     </>
+  );
+}
+
+function DcaToggle({ strip, dca, group }: { strip: Strip; dca: Strip; group: number }) {
+  const name = useStripName(dca);
+  return (
+    <GroupToggle address={groupBits(strip, "dca")} group={group}>
+      {name}
+    </GroupToggle>
+  );
+}
+
+function GroupsCard({ strip }: { strip: Strip }) {
+  return (
+    <section className="card">
+      <header>
+        <h2>Groups</h2>
+      </header>
+      <span className="param-label">DCAs</span>
+      <div className="group-toggles">
+        {dcas.map((dca, i) => (
+          <DcaToggle key={dca.id} strip={strip} dca={dca} group={i + 1} />
+        ))}
+      </div>
+      <span className="param-label">Mute Groups</span>
+      <div className="group-toggles group-toggles-numbers">
+        {[1, 2, 3, 4].map((group) => (
+          <GroupToggle key={group} address={groupBits(strip, "mute")} group={group} tone="mute" label={`Mute Group ${group}`}>
+            {group}
+          </GroupToggle>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -195,6 +285,7 @@ export function ChannelView({
   onFx?(slot: number): void;
 }) {
   const hasInsert = useKnown(insertSlot(strip));
+  const grouped = useKnown(groupBits(strip, "dca"));
   const returned = slotOfReturn(strip);
   const hasSends = useKnown(sendLevel(strip, "01"));
   return (
@@ -218,6 +309,7 @@ export function ChannelView({
         {strip === lineIn && <LineInCard />}
         {strip.kind === "channel" && <GateCard strip={strip} />}
         {strip.compMeter !== undefined && <CompressorCard strip={strip} />}
+        {hasGroups(strip) && (onPick || grouped) && <GroupsCard strip={strip} />}
         {canInsert(strip) && (onPick || hasInsert) && <InsertCard strip={strip} onFx={onFx} />}
         {returned && <ReturnCard slot={returned} onFx={onFx} />}
         {canSend(strip) && (onPick || hasSends) && (

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useDesk, useKnown, useNumber, useStatus, useText } from "../lib/store";
-import { DB_STEP, dbToFader, faderToDb, formatDb, nudge, parseDb, scales, snap, type Scale } from "../lib/scale";
+import { DB_STEP, dbToFader, faderToDb, formatDb, nudge, parseDb, parseUnit, scales, snap, type Scale } from "../lib/scale";
 import { colorOf, nameOf, type Strip } from "../lib/strips";
 import { attachBar } from "../lib/meter-loop";
 import { useSlide } from "./drag";
@@ -52,6 +52,44 @@ export function Meter({
   );
 }
 
+/** How much a compressor or gate turns down right now, with a scale and the number. */
+export function Reduction({ index, marks }: { index: number; marks: number[] }) {
+  const desk = useDesk();
+  const cover = useRef<HTMLDivElement>(null);
+  const text = useRef<HTMLSpanElement>(null);
+  const range = marks.at(-1)!;
+  useEffect(() => {
+    if (!cover.current) return;
+    return attachBar(desk, {
+      packet: 6,
+      index,
+      reduction: true,
+      sideways: true,
+      range,
+      cover: cover.current,
+      text: text.current ?? undefined,
+    });
+  }, [desk, index, range]);
+  return (
+    <div className="reduction" aria-hidden="true">
+      <span className="param-label">Turned Down By</span>
+      <span className="param-value" ref={text}>
+        0.0 dB
+      </span>
+      <div className="reduction-bar">
+        <div ref={cover} />
+      </div>
+      <div className="reduction-marks">
+        {marks.map((db) => (
+          <span key={db} style={{ left: `${(db / range) * 100}%` }}>
+            {db}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 const TICKS = [10, 5, 0, -5, -10, -20, -30, -40, -60];
 const LABELED = new Set([10, 0, -10, -30, -60]);
 
@@ -93,37 +131,43 @@ export function Fader({ address, label }: { address: string; label: string }) {
   );
 }
 
-/** Shows a level in dB. Click it to type an exact one. */
-export function LevelReadout({ address, label }: { address: string; label: string }) {
+/** A value that can be typed after clicking it. */
+function Typed({ className, address, label, text, start = text, parse }: {
+  className: string;
+  address: string;
+  label: string;
+  text: string;
+  /** What is in the box at first. */
+  start?: string;
+  /** The position for what was typed, or nothing if it makes no sense. */
+  parse(typed: string): number | undefined;
+}) {
   const desk = useDesk();
-  const value = useNumber(address);
   const editable = useEditable(address);
   const [draft, setDraft] = useState<string>();
-  const text = useKnown(address) ? formatDb(faderToDb(value)) : UNKNOWN;
-
   if (draft === undefined) {
     return (
       <button
-        className="readout"
+        className={className}
         disabled={!editable}
-        onClick={() => setDraft(value === 0 ? "" : text)}
-        aria-label={`${label} level ${text} dB. Type a level`}
+        onClick={() => setDraft(start)}
+        aria-label={`${label} ${text}. Type a value`}
       >
         {text}
       </button>
     );
   }
   const save = () => {
-    const db = parseDb(draft);
-    if (db !== undefined) desk.set(address, dbToFader(db));
+    const next = draft === start ? undefined : parse(draft);
+    if (next !== undefined) desk.set(address, next);
     setDraft(undefined);
   };
   return (
     <input
-      className="readout"
+      className={className}
       autoFocus
       value={draft}
-      aria-label={`${label} level in dB`}
+      aria-label={label}
       onFocus={(event) => event.target.select()}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={save}
@@ -135,8 +179,52 @@ export function LevelReadout({ address, label }: { address: string; label: strin
   );
 }
 
-/** Moves a level to the next or previous multiple of 1.5 dB. */
-export function StepButton({ address, label, direction }: { address: string; label: string; direction: 1 | -1 }) {
+/** Shows a level in dB. Click it to type an exact one. */
+export function LevelReadout({ address, label }: { address: string; label: string }) {
+  const value = useNumber(address);
+  const text = useKnown(address) ? formatDb(faderToDb(value)) : UNKNOWN;
+  return (
+    <Typed
+      className="readout"
+      address={address}
+      label={`${label} level in dB`}
+      text={text}
+      start={value === 0 ? "" : text}
+      parse={(typed) => {
+        const db = parseDb(typed);
+        return db === undefined ? undefined : dbToFader(db);
+      }}
+    />
+  );
+}
+
+/** A parameter's value in its own unit. Click it to type another. */
+export function Readout({ address, label, scale, className = "param-value" }: {
+  address: string;
+  label: string;
+  scale: Scale;
+  className?: string;
+}) {
+  const value = useNumber(address);
+  const known = useKnown(address);
+  return (
+    <Typed
+      className={className}
+      address={address}
+      label={label}
+      text={known ? scale.format(scale.toUnit(value)) : UNKNOWN}
+      parse={(typed) => parseUnit(scale, typed)}
+    />
+  );
+}
+
+/** Moves a level or gain to the next or previous multiple of 1.5 dB. */
+export function StepButton({ address, label, direction, scale = scales.level }: {
+  address: string;
+  label: string;
+  direction: 1 | -1;
+  scale?: Scale;
+}) {
   const desk = useDesk();
   const value = useNumber(address);
   const editable = useEditable(address);
@@ -146,7 +234,7 @@ export function StepButton({ address, label, direction }: { address: string; lab
       disabled={!editable}
       aria-label={`${label} ${direction > 0 ? "up" : "down"} ${DB_STEP} dB`}
       title={`${direction > 0 ? "Up" : "Down"} ${DB_STEP} dB`}
-      onClick={() => desk.set(address, nudge(scales.level, value, direction))}
+      onClick={() => desk.set(address, nudge(scale, value, direction))}
     >
       {direction > 0 ? "+" : "−"}
     </button>
@@ -160,12 +248,18 @@ export function ParamSlider({
   scale,
   centered = false,
   neutral = centered ? 0.5 : undefined,
+  buttons = false,
+  children,
 }: {
   address: string;
   label: string;
   scale: Scale;
   centered?: boolean;
   neutral?: number;
+  /** Adds - and + at the ends. */
+  buttons?: boolean;
+  /** Goes between the label and the value. */
+  children?: ReactNode;
 }) {
   const desk = useDesk();
   const value = useNumber(address);
@@ -179,20 +273,29 @@ export function ParamSlider({
     disabled: !editable,
     onChange: (next) => desk.set(address, snap(scale, next)),
   });
-  const text = known ? scale.format(scale.toUnit(value)) : UNKNOWN;
   const from = centered ? Math.min(0.5, value) : 0;
   const to = centered ? Math.max(0.5, value) : value;
   return (
     <div className="param">
       <span className="param-label">{label}</span>
-      <span className="param-value">{text}</span>
-      <div {...slide} className="param-track" aria-label={label} aria-valuetext={text}>
-        {known && (
-          <>
-            <div className="param-fill" style={{ left: `${from * 100}%`, right: `${(1 - to) * 100}%` }} />
-            <div className="param-thumb" style={{ left: `${value * 100}%` }} />
-          </>
-        )}
+      {children}
+      <Readout address={address} label={label} scale={scale} />
+      <div className="param-row">
+        {buttons && <StepButton address={address} label={label} direction={-1} scale={scale} />}
+        <div
+          {...slide}
+          className="param-track"
+          aria-label={label}
+          aria-valuetext={known ? scale.format(scale.toUnit(value)) : "Not known yet"}
+        >
+          {known && (
+            <>
+              <div className="param-fill" style={{ left: `${from * 100}%`, right: `${(1 - to) * 100}%` }} />
+              <div className="param-thumb" style={{ left: `${value * 100}%` }} />
+            </>
+          )}
+        </div>
+        {buttons && <StepButton address={address} label={label} direction={1} scale={scale} />}
       </div>
     </div>
   );
@@ -270,6 +373,31 @@ export function Toggle({
         </Confirm>
       )}
     </>
+  );
+}
+
+/** In or out of a DCA or mute group: one bit of a number. */
+export function GroupToggle({ address, group, tone, label, children }: {
+  address: string;
+  group: number;
+  tone?: "accent" | "mute";
+  label?: string;
+  children: ReactNode;
+}) {
+  const desk = useDesk();
+  const bits = useNumber(address);
+  const editable = useEditable(address);
+  const bit = 1 << (group - 1);
+  return (
+    <button
+      className={`toggle toggle-${tone ?? "accent"}`}
+      aria-label={label}
+      aria-pressed={(bits & bit) !== 0}
+      disabled={!editable}
+      onClick={() => desk.set(address, bits ^ bit)}
+    >
+      {children}
+    </button>
   );
 }
 

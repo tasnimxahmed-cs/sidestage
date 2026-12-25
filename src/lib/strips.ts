@@ -142,6 +142,12 @@ export const sendTargets = [...buses, ...fxSends].map((strip, i) => ({ strip, se
 
 export const canSend = (strip: Strip) => strip.kind === "channel" || strip.kind === "return";
 export const sendLevel = (strip: Strip, send: string) => `${strip.base}/mix/${send}/level`;
+/** Where a send takes its sound from, in the mixer's own order. */
+export const sendTap = (strip: Strip, send: string) => `${strip.base}/mix/${send}/tap`;
+export const SEND_TAPS = ["Input", "Pre EQ", "Post EQ", "Pre Fader", "Post Fader", "Subgroup"];
+/** Which DCAs or mute groups a strip is in: one bit each, the lowest for group 1. */
+export const groupBits = (strip: Strip, kind: "dca" | "mute") => `${strip.base}/grp/${kind}`;
+export const hasGroups = (strip: Strip) => strip.kind !== "main" && strip.kind !== "dca";
 export const nameOf = (strip: Strip) => `${strip.base}/config/name`;
 export const colorOf = (strip: Strip) => `${strip.base}/config/color`;
 export const snapshotName = (slot: number) => `/-snap/${pad(slot)}/name`;

@@ -154,6 +154,29 @@ h2 {
   color: var(--on-accent);
 }
 
+.solo-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 var(--pad) 8px;
+  padding: 5px 6px 5px 16px;
+  border-radius: var(--radius-medium);
+  background: var(--solo);
+  color: var(--on-solo);
+}
+
+.solo-bar > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.solo-bar .toggle {
+  color: var(--text);
+}
+
 .guard {
   height: 100%;
   display: grid;
@@ -247,7 +270,7 @@ h2 {
 .toggle-solo[aria-pressed="true"],
 .toggle-solo[data-active="true"] {
   background: var(--solo);
-  color: #221a00;
+  color: var(--on-solo);
 }
 
 .button {
@@ -680,6 +703,23 @@ input.readout {
   height: 40px;
 }
 
+/* Silent, but not by its own Mute. */
+.strip[data-silenced="true"] {
+  box-shadow: inset 0 0 0 2px var(--mute);
+}
+
+.strip[data-silenced="true"] .toggle-mute {
+  font-size: var(--size-small);
+}
+
+.strip[data-silenced="true"] .toggle-mute:not([aria-pressed="true"]) {
+  color: var(--mute);
+}
+
+.group-short {
+  display: none;
+}
+
 /* Numbers need room beside the groove. The Main strip always shows them. */
 @container strip (width < 92px) {
   .fader {
@@ -734,6 +774,12 @@ input.readout {
   .strip-buttons .toggle-mute {
     height: 30px;
     font-size: 0.6875rem;
+  }
+  .group-long {
+    display: none;
+  }
+  .group-short {
+    display: inline;
   }
 }
 
@@ -881,11 +927,6 @@ input.readout {
   margin-right: auto;
 }
 
-.card > header .meter-reduction {
-  height: 30px;
-  width: 7px;
-}
-
 .card-note {
   color: var(--text-quiet);
   font-size: var(--size-small);
@@ -897,15 +938,50 @@ input.readout {
   gap: var(--gap);
 }
 
+.group-toggles {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.group-toggles-numbers {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.group-toggles .toggle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .card-eq {
   grid-column: 1 / -1;
 }
 
 .param {
-  display: grid;
-  grid-template-columns: 1fr auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   column-gap: 8px;
   min-width: 0;
+}
+
+.param > .param-label {
+  flex: 1;
+}
+
+.param-row {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.param-row .step {
+  flex: none;
+  width: 30px;
 }
 
 .param-label {
@@ -920,8 +996,85 @@ input.readout {
   font-variant-numeric: tabular-nums;
 }
 
-.param-track {
+/* Clicking the number lets you type another. The padding makes it easier to hit. */
+button.param-value,
+input.param-value {
+  height: 24px;
+  margin-right: -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: none;
+  text-align: right;
+}
+
+button.param-value:hover:not(:disabled) {
+  background: var(--raised);
+}
+
+input.param-value {
+  width: 92px;
+  background: var(--well);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.tap {
+  width: 96px;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: var(--raised);
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+}
+
+.reduction {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+
+.reduction-bar {
   grid-column: 1 / -1;
+  height: 12px;
+  margin-top: 4px;
+  border-radius: var(--radius-small);
+  background: var(--well);
+  overflow: hidden;
+}
+
+.reduction-bar > div {
+  height: 100%;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.reduction-marks {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 17px;
+  color: var(--text-quiet);
+  font-size: 0.6875rem;
+}
+
+.reduction-marks > span {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+}
+
+.reduction-marks > :first-child {
+  transform: none;
+}
+
+.reduction-marks > :last-child {
+  transform: translateX(-100%);
+}
+
+.param-track {
+  flex: 1;
   position: relative;
   height: 22px;
   cursor: ew-resize;
@@ -2052,6 +2205,12 @@ input.readout {
 @media (720px <= width < 800px) {
   .mixer-status-name {
     display: none;
+  }
+  .topbar {
+    gap: 8px;
+  }
+  .topbar .toggle {
+    padding: 0 10px;
   }
 }
 

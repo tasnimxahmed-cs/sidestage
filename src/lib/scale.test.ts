@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { dbToFader, faderToDb, formatDb, meterLength, nudge, parseDb, scales } from "./scale";
+import { dbToFader, faderToDb, formatDb, meterLength, nudge, parseDb, parseUnit, scales, type Scale } from "./scale";
 
 test("fader law matches the mixer at known points", () => {
   const points = [[1, 10], [0.75, 0], [0.5, -10], [0.25, -30], [0.0625, -60], [0, -90]] as const;
@@ -76,4 +76,22 @@ test("gains step in 1.5 dB too", () => {
   expect(scales.micGain.toUnit(up)).toBeCloseTo(13.5);
   const down = nudge(scales.eqGain, 0.5, -1);
   expect(scales.eqGain.toUnit(down)).toBeCloseTo(-1.5);
+});
+
+test("typed values are read in the control's own unit", () => {
+  const at = (scale: Scale, text: string) => {
+    const position = parseUnit(scale, text);
+    return position === undefined ? undefined : scale.format(scale.toUnit(position));
+  };
+  expect(at(scales.eqFrequency, "2k5")).toBe("2.50 kHz");
+  expect(at(scales.eqFrequency, "2.5 kHz")).toBe("2.50 kHz");
+  expect(at(scales.eqFrequency, "6")).toBe("6.00 kHz");
+  expect(at(scales.eqFrequency, "440")).toBe("440 Hz");
+  expect(at(scales.release, "1.5 s")).toBe("1.50 s");
+  expect(at(scales.micGain, "-7,5")).toBe("-7.5 dB");
+  expect(at(scales.micGain, "99")).toBe("+60.0 dB");
+  expect(at(scales.level, "off")).toBe("-∞");
+  expect(at(scales.eqQ, "2")).toBe("2.0");
+  expect(at(scales.percent, "40%")).toBe("40%");
+  for (const nonsense of ["", "loud", "1.2.3", "--4", "k"]) expect(at(scales.micGain, nonsense)).toBeUndefined();
 });

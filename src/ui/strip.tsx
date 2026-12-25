@@ -1,8 +1,34 @@
-import { memo, useState } from "react";
-import { canSend, sendLevel, type Strip } from "../lib/strips";
+import { memo, useCallback, useState, useSyncExternalStore } from "react";
+import { useDesk } from "../lib/store";
+import { canSend, dcas, groupBits, hasGroups, sendLevel, type Strip } from "../lib/strips";
 import { Confirm, Fader, LevelReadout, Meter, PanSlider, StepButton, Toggle, useStripColor, useStripName } from "./controls";
 import { EqThumbnail } from "./eq";
 import { Identity } from "./identity";
+
+const GROUPS = [1, 2, 3, 4];
+const muteGroup = (n: number) => `/config/mute/${n}`;
+
+/** The mute group or muted DCA that keeps a strip silent, so that nobody searches for the reason. */
+function useSilencedBy(strip: Strip): string {
+  const desk = useDesk();
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      if (!hasGroups(strip)) return () => {};
+      const addresses = [groupBits(strip, "mute"), groupBits(strip, "dca"), ...GROUPS.map(muteGroup), ...dcas.map((d) => d.on)];
+      const stops = addresses.map((address) => desk.subscribe(address, listener));
+      return () => stops.forEach((stop) => stop());
+    },
+    [desk, strip],
+  );
+  return useSyncExternalStore(subscribe, () => {
+    if (!hasGroups(strip)) return "";
+    const isIn = (kind: "dca" | "mute", n: number) => (Number(desk.get(groupBits(strip, kind)) ?? 0) & (1 << (n - 1))) !== 0;
+    const group = GROUPS.find((n) => desk.get(muteGroup(n)) === 1 && isIn("mute", n));
+    if (group) return `Group ${group}`;
+    const dca = GROUPS.find((n) => desk.get(dcas[n - 1]!.on) === 0 && isIn("dca", n));
+    return dca ? `DCA ${dca}` : "";
+  });
+}
 
 export const StripView = memo(function StripView({
   strip,
@@ -21,9 +47,10 @@ export const StripView = memo(function StripView({
   const openable = onOpen && strip.eqBands > 0;
   // DCAs and FX sends have no page of their own to rename them on.
   const [naming, setNaming] = useState(false);
+  const silencedBy = useSilencedBy(strip);
 
   return (
-    <section className={`strip strip-${strip.kind}`} data-sending={sending} aria-label={name}>
+    <section className={`strip strip-${strip.kind}`} data-sending={sending} data-silenced={silencedBy !== ""} aria-label={name}>
       {openable ? (
         <button className={`strip-name ${color}`} onClick={() => onOpen(strip)} title={`Open ${name}`}>
           <span>{name}</span>
@@ -66,8 +93,15 @@ export const StripView = memo(function StripView({
         <Toggle address={strip.solo} tone="solo" label={`Solo ${name}`}>
           Solo
         </Toggle>
-        <Toggle address={strip.on} tone="mute" inverted label={`Mute ${name}`}>
-          Mute
+        <Toggle address={strip.on} tone="mute" inverted label={`Mute ${name}${silencedBy && `, silent because of ${silencedBy}`}`}>
+          {silencedBy ? (
+            <>
+              <span className="group-long">{silencedBy}</span>
+              <span className="group-short">{silencedBy.replace(/^(.)\w+ /, "$1")}</span>
+            </>
+          ) : (
+            "Mute"
+          )}
         </Toggle>
       </div>
     </section>

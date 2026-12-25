@@ -454,6 +454,9 @@ pub fn opening_state() -> Params {
             put(format!("{ch}/mix/{send:02}/level"), float(if i < 13 { 0.5 } else { 0.0 }));
         }
         put(format!("{ch}/mix/08/level"), float(if (2..13).contains(&i) { 0.45 } else { 0.0 }));
+        // Low end, Mens or Womens.
+        let group = [1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4].get(i).copied().unwrap_or(0);
+        put(format!("{ch}/grp/dca"), int(group));
         put(format!("{ch}/preamp/hpon"), int(i32::from(i >= 2)));
         put(format!("{ch}/preamp/hpf"), float(0.55));
         put(format!("/headamp/{:02}/gain", i + 1), float(0.55));
@@ -517,6 +520,7 @@ pub fn opening_state() -> Params {
     for n in 1..=4 {
         put(format!("/rtn/{n}/config/name"), text(fx[n - 1]));
         put(format!("/fxsend/{n}/config/name"), text(fx[n - 1]));
+        put(format!("/rtn/{n}/grp/dca"), int(8));
         put(format!("/rtn/{n}/mix/fader"), float(if n == 2 || n == 3 { 0.6 } else { 0.0 }));
         put(format!("/fxsend/{n}/mix/fader"), float(0.75));
         put(format!("/fxsend/{n}/mix/on"), int(1));
@@ -575,6 +579,11 @@ fn put_file_values(put: &mut impl FnMut(String, Value)) {
     }
     for n in 1..=4 {
         put(format!("/rtn/{n}/config/rtnsrc"), Value::Int(n - 1));
+    }
+    // Monitors from before the fader, effects from after it.
+    for param in registry().iter().filter(|p| p.address.ends_with("/tap")) {
+        let to_bus = (1..=6).any(|bus| param.address.ends_with(&format!("/mix/{bus:02}/tap")));
+        put(param.address.clone(), Value::Int(if to_bus { 2 } else { 4 }));
     }
     put("/rtn/aux/config/rtnsrc".into(), Value::Int(8));
     for n in 1..=6 {

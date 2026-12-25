@@ -132,7 +132,7 @@ export function readSetting(setting: Setting, text: string) {
 export function scaleOf(spec: NumberSpec): Scale {
   const make = spec.log ? logarithmic : linear;
   const scale = make(spec.min, spec.max, (unit) => format(spec, unit));
-  return { ...scale, steps: spec.steps, step: spec.unit === "dB" && !spec.log ? DB_STEP : undefined };
+  return { ...scale, steps: spec.steps, time: spec.unit === "ms" || spec.unit === "s" ? spec.unit : undefined, step: spec.unit === "dB" && !spec.log ? DB_STEP : undefined };
 }
 
 export const positionOf = (spec: NumberSpec, unit: number) =>

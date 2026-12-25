@@ -41,10 +41,34 @@ export interface Scale {
   toUnit(position: number): number;
   toPosition(unit: number): number;
   format(unit: number): string;
+  /** The unit of a time, so that both "1.5 s" and "1500 ms" can be typed. */
+  time?: "ms" | "s";
   /** How far one key press or step button moves, in the scale's own unit. */
   step?: number;
   /** How many positions the mixer has. It rounds anything in between. */
   steps?: number;
+}
+
+/**
+ * The position for a typed value: "2.5k", "2k5", "300 ms", "1.5 s", "-7,5". Anything out of range
+ * goes to the nearest end. Undefined if it is not a number.
+ */
+export function parseUnit(scale: Scale, text: string): number | undefined {
+  const cleaned = text.trim().toLowerCase().replaceAll("−", "-").replaceAll(",", ".").replace(/\s+/g, "");
+  if (["off", "-inf", "-∞"].includes(cleaned)) return scale.toPosition(-Infinity) || 0;
+  // The mixer's own files write 2.5 kHz as 2k5.
+  const [, whole, tail, unit = ""] = /^([+-]?\d*\.?\d+)(?:k(\d+))?([a-z%°×:]*)$/.exec(cleaned) ?? [];
+  if (whole === undefined) return undefined;
+  const number = Number(tail ? `${whole}.${tail}` : whole);
+  if (!Number.isFinite(number)) return undefined;
+  const ends = [scale.toUnit(0), scale.toUnit(1)];
+  const [min, max] = [Math.min(...ends), Math.max(...ends)];
+  let factor = 1;
+  if (tail || unit.startsWith("k") || (unit === "s" && scale.time === "ms")) factor = 1000;
+  else if (unit === "ms" && scale.time === "s") factor = 0.001;
+  // "6" typed over "5.74 kHz" means 6 kHz, not 6 Hz.
+  else if (!unit && number > 0 && number < min && number * 1000 <= max) factor = 1000;
+  return snap(scale, scale.toPosition(number * factor));
 }
 
 /** The nearest position the mixer has. */
@@ -101,6 +125,7 @@ export const formatHz = (hz: number) =>
 const signedDb = (db: number) => `${db > 0.04 ? "+" : ""}${Math.abs(db) < 0.05 ? "0.0" : db.toFixed(1)} dB`;
 const ms = (value: number) => (value >= 1000 ? `${(value / 1000).toFixed(2)} s` : `${compact(value)} ms`);
 
+const inMs = (scale: Scale): Scale => ({ ...scale, time: "ms" });
 const inSteps = (scale: Scale): Scale => ({ ...scale, step: DB_STEP });
 
 /** Below -60 dB single steps are pointless, so they jump to and from silence. */
@@ -127,9 +152,9 @@ export const scales = {
   compThreshold: linear(-60, 0, signedDb),
   compKnee: linear(0, 5, (value) => value.toFixed(0)),
   compMakeup: inSteps(linear(0, 24, signedDb)),
-  attack: linear(0, 120, (value) => `${value.toFixed(0)} ms`),
-  hold: logarithmic(0.02, 2000, ms),
-  release: logarithmic(5, 4000, ms),
+  attack: inMs(linear(0, 120, (value) => `${value.toFixed(0)} ms`)),
+  hold: inMs(logarithmic(0.02, 2000, ms)),
+  release: inMs(logarithmic(5, 4000, ms)),
   percent: linear(0, 100, (value) => `${value.toFixed(0)}%`),
   pan: linear(-100, 100, (value) =>
     Math.abs(value) < 1 ? "Center" : `${Math.abs(value).toFixed(0)}% ${value < 0 ? "left" : "right"}`,
