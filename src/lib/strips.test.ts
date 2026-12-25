@@ -14,10 +14,10 @@ test("every address a strip uses exists on the mixer", () => {
   }
 });
 
-test("17/18 is an input and a return, and still one strip", () => {
+test("17/18 is an input, and not a return as well", () => {
   const shown = (id: string) => layers.find((layer) => layer.id === id)!.strips;
   expect(shown("inputs").at(-1)).toBe(lineIn);
-  expect(shown("returns")[0]).toBe(lineIn);
+  expect(shown("returns")).not.toContain(lineIn);
   expect(allStrips.filter((strip) => strip.id === lineIn.id)).toHaveLength(1);
 });
 

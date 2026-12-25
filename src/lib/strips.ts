@@ -45,7 +45,7 @@ export const channels = times(16, (n) =>
   }),
 );
 
-/** Line inputs 17 and 18 as one stereo strip. The mixer calls it a return, but it is used as an input. */
+/** Line inputs 17 and 18 as one stereo strip. The mixer calls it an aux return, but it is an input like the others. */
 export const lineIn = mixStrip({
   kind: "return",
   base: "/rtn/aux",
@@ -69,7 +69,6 @@ export const fxReturns = times(4, (n) =>
 );
 
 const inputs = [...channels, lineIn];
-const returns = [lineIn, ...fxReturns];
 
 export const buses = times(6, (n) =>
   mixStrip({
@@ -120,7 +119,7 @@ export const main = mixStrip({
 
 export const layers = [
   { id: "inputs", label: "Inputs", strips: inputs },
-  { id: "returns", label: "Returns", strips: returns },
+  { id: "returns", label: "Returns", strips: fxReturns },
   { id: "outputs", label: "Buses and FX", strips: [...buses, ...fxSends] },
   { id: "dcas", label: "DCAs", strips: dcas },
 ] as const;

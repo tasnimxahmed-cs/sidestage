@@ -92,7 +92,6 @@ export function MixerView({
         )}
         {canShowSends && (
           <div className="segments segments-sends" role="group" aria-label="What the Faders Control">
-            <span className="segments-label">Faders Set</span>
             <button className="segment" aria-pressed={!activeSend} onClick={() => onPlace({ ...place, send: undefined })}>
               Main Mix
             </button>
