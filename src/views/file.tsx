@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PARTS, GROUPS, describe, grouped, isUrgent, readable, stripOf, warningText, type ChangeGroup, type EffectIn } from "../lib/describe";
 import { EFFECTS } from "../lib/effects";
+import { usePaSolo } from "../lib/pa-solo";
 import { fileDesk, useFile } from "../lib/files";
 import { mixer, useStatus, useText } from "../lib/store";
 import { channels, nameOf, type Strip } from "../lib/strips";
@@ -43,6 +44,7 @@ function ChannelSelect({ label, value, onChange }: { label: string; value: numbe
 
 function Start({ onEdit }: { onEdit(): void }) {
   const editable = useEditable();
+  const soloing = usePaSolo().muted.length > 0;
   const [channel, setChannel] = useState(1);
   const [busy, setBusy] = useState(false);
   const { problem, attempt } = useAttempt();
@@ -71,9 +73,10 @@ function Start({ onEdit }: { onEdit(): void }) {
       </section>
       <section className="card">
         <h2>Save from the Mixer</h2>
-        <button className="button" disabled={busy || !editable} onClick={() => run(() => fileDesk().saveScene())}>
+        <button className="button" disabled={busy || !editable || soloing} onClick={() => run(() => fileDesk().saveScene())}>
           Save Scene
         </button>
+        {soloing && <p className="quiet">Turn off Solo in PA first. It has muted strips that would be saved that way.</p>}
         <div className="file-row">
           <button
             className="button"
@@ -234,6 +237,8 @@ function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
   const { channel, leftParts: left, leftGroups } = choice;
   const status = useStatus();
   const editable = useEditable();
+  const { on, muted } = usePaSolo();
+  const soloing = on || muted.length > 0;
   const [changes, setChanges] = useState<Change[]>();
   const [round, setRound] = useState(0);
   const [checked, setChecked] = useState<{ chosen: string[]; warnings: Warning[] }>();
@@ -252,7 +257,7 @@ function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
       if (current) setChanges(result);
     });
     return () => void (current = false);
-  }, [channel, round, editable, read]);
+  }, [channel, round, editable, read, soloing]);
 
   const groups = useMemo(() => grouped(changes ?? []), [changes]);
   const names = useMemo(() => newNames(changes ?? []), [changes]);
@@ -360,6 +365,7 @@ function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
       </div>
       {/* Below the lists, so that ticking a part does not move the next one. */}
       {warnings && warnings.length > 0 && <Warnings warnings={warnings} names={names} />}
+      {soloing && <p className="quiet">To send this, turn off Solo in PA first. It mutes strips on its own, which would mix with what the file sends.</p>}
       <footer className="file-foot">
         {info.kind === "preset" && <ChannelSelect label="Send To" value={channel} onChange={(n) => fileDesk().choose({ channel: n })} />}
         <button className="button button-quiet" disabled={sending || !editable} onClick={again}>
@@ -382,7 +388,7 @@ function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
         ) : (
           <button
             className="button button-primary"
-            disabled={!editable || !chosen.length || !warnings}
+            disabled={!editable || !chosen.length || !warnings || soloing}
             onClick={() => setAsking("send")}
           >
             {chosen.length ? `Send ${plural(chosen.length, "Change")}` : "Nothing to Send"}

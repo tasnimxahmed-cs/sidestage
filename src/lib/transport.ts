@@ -13,6 +13,7 @@ const desktop: Transport = {
   connectDemo: (onEvent) => invoke("connect_demo", { events: channelFor(onEvent) }),
   disconnect: () => invoke("disconnect"),
   set: (address, value) => invoke("set_param", { address, value }),
+  unmuteOnClose: (addresses) => invoke("unmute_on_close", { addresses }),
   files: {
     open: async (kind) => (await invoke<FileInfo | null>("open_file", { kind })) ?? undefined,
     capture: (channel) => invoke("capture_file", { channel }),

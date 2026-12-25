@@ -33,7 +33,7 @@ export class MixerStore {
   private generation = 0;
   status: Status = DISCONNECTED;
 
-  constructor(readonly transport: Pick<Transport, "discover" | "connect" | "connectDemo" | "disconnect" | "set">) {}
+  constructor(readonly transport: Pick<Transport, "discover" | "connect" | "connectDemo" | "disconnect" | "set" | "unmuteOnClose">) {}
 
   get(address: string): Value | undefined {
     return this.values.get(address);

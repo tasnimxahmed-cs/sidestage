@@ -6,6 +6,7 @@ fn main() {
         "connect_demo",
         "disconnect",
         "set_param",
+        "unmute_on_close",
         "open_file",
         "capture_file",
         "save_file",

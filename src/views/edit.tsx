@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { fileDesk, useFile } from "../lib/files";
-import { DeskContext } from "../lib/store";
+import { DeskContext, mixer } from "../lib/store";
 import { channels, type Strip } from "../lib/strips";
 import { Toggle } from "../ui/controls";
 import { Guard } from "../ui/guard";
+import { PaSoloBar } from "../ui/pa-solo";
 import { ChannelView } from "./channel";
 import { FxView } from "./fx";
 import { MixerView, START_PLACE } from "./mixer";
@@ -16,7 +17,7 @@ const VIEWS: { id: View; label: string }[] = [
 ];
 
 /** The normal views, on a file. Nothing here can reach the mixer. */
-export function EditView({ onDone, lost }: { onDone(): void; lost: boolean }) {
+export function EditView({ onDone, connected, lost }: { onDone(): void; connected: boolean; lost: boolean }) {
   const { info } = useFile();
   const [view, setView] = useState<View>("mixer");
   const [strip, setStrip] = useState<Strip>(channels[0]!);
@@ -77,6 +78,11 @@ export function EditView({ onDone, lost }: { onDone(): void; lost: boolean }) {
           <div className="lost" role="alert">
             <strong>Lost contact with the mixer.</strong> Your file is not affected. Reconnecting…
           </div>
+        )}
+        {connected && !lost && (
+          <DeskContext value={mixer()}>
+            <PaSoloBar />
+          </DeskContext>
         )}
         {problem && (
           <p className="problem edit-problem" role="alert">

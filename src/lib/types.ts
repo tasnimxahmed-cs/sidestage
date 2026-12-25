@@ -25,6 +25,8 @@ export interface Transport {
   connect(ip: string, onEvent: (event: MixerEvent) => void): Promise<MixerInfo>;
   connectDemo(onEvent: (event: MixerEvent) => void): Promise<MixerInfo>;
   disconnect(): Promise<void>;
+  /** What the desktop app unmutes if its window is closed. Replaces what it was told before. */
+  unmuteOnClose?(addresses: string[]): Promise<void>;
   set(address: string, value: Value): Promise<void>;
   files: FileAccess;
 }

@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { clearMeters } from "./lib/meter-loop";
+import { paSolo } from "./lib/pa-solo";
 import { recall, remember } from "./lib/prefs";
 import { mixer, useAnyOn, useStatus } from "./lib/store";
 import { allStrips, channels, type Strip } from "./lib/strips";
 import { Confirm, Toggle, useEditable } from "./ui/controls";
 import { Guard } from "./ui/guard";
+import { PaSoloBar, PaSoloButton } from "./ui/pa-solo";
 import { ChannelView } from "./views/channel";
 import { ConnectView } from "./views/connect";
 import { EditView } from "./views/edit";
@@ -23,6 +25,18 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "snapshots", label: "Snapshots" },
   { id: "file", label: "File" },
 ];
+
+/** Nobody stays muted just because this app has left. */
+async function leave() {
+  if (paSolo().state.muted.length) {
+    paSolo().turnOff();
+    await mixer().settled();
+    await new Promise((resolve) => setTimeout(resolve, UNMUTE_MS));
+  }
+  await mixer().disconnect();
+}
+/** Long enough for the unmutes to be sent and, if one is lost, sent again. */
+const UNMUTE_MS = 600;
 
 function useTheme() {
   const [theme, setTheme] = useState(() => (recall("theme") === "light" ? "light" : "dark"));
@@ -58,6 +72,7 @@ export function App() {
   if (editing) {
     return (
       <EditView
+        connected={connected}
         lost={connected && lost}
         onDone={() => {
           setEditing(false);
@@ -100,6 +115,7 @@ export function App() {
           >
             Clear Solo
           </button>
+          <PaSoloButton />
           <button className="toggle" onClick={flip}>
             {theme === "dark" ? "Light" : "Dark"}
             <span className="toggle-extra"> Theme</span>
@@ -117,6 +133,7 @@ export function App() {
           Reconnecting…
         </div>
       )}
+      {!lost && <PaSoloBar />}
       <main className="view" data-lost={lost}>
         <Guard key={view} what={`The ${VIEWS.find((v) => v.id === view)!.label} View`} hint="The other tabs still work.">
           {view === "mixer" && (
@@ -148,7 +165,7 @@ export function App() {
         <Confirm
           title={`Disconnect from ${name}?`}
           action="Disconnect"
-          onConfirm={() => void mixer().disconnect()}
+          onConfirm={() => void leave()}
           onClose={() => setLeaving(false)}
         >
           <p className="quiet">The mixer carries on as it is. You cannot control it from here until you connect again.</p>

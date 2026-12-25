@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { useFile } from "../lib/files";
+import { paSolo, usePaSolo } from "../lib/pa-solo";
 import { mixer, useNumber } from "../lib/store";
 import { snapshotName } from "../lib/strips";
 import { Confirm, useEditable } from "../ui/controls";
@@ -53,6 +54,7 @@ export function SnapshotsView() {
   const editable = useEditable();
   // Saving now would keep half of the old mix and half of the file.
   const sending = useFile().sending;
+  const blocked = usePaSolo().muted.length > 0;
   const [selected, setSelected] = useState<number>();
   const [showEmpty, setShowEmpty] = useState(false);
   const [saving, setSaving] = useState<string>();
@@ -63,6 +65,8 @@ export function SnapshotsView() {
   const previous = used.findLast((slot) => slot < current);
   const next = used.find((slot) => slot > current);
   const load = (slot: number) => {
+    // Otherwise it would unmute strips that the snapshot wants muted.
+    paSolo().turnOff();
     mixer().trigger("/-snap/load", slot);
     setSelected(undefined);
   };
@@ -106,7 +110,7 @@ export function SnapshotsView() {
         </button>
         <button
           className="button"
-          disabled={!editable || !selected || sending}
+          disabled={!editable || !selected || sending || blocked}
           onClick={() => selected && setSaving(nameOfSlot(selected))}
         >
           Save Snapshot
@@ -119,6 +123,7 @@ export function SnapshotsView() {
           Load Snapshot
         </button>
       </div>
+      {blocked && <p className="quiet">To save, turn off Solo in PA first. It has muted strips that would be saved that way.</p>}
       <ol className="snapshot-list">
         {visible.map((slot) => (
           <li key={slot}>

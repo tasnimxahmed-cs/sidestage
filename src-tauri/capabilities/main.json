@@ -9,6 +9,7 @@
     "allow-connect-demo",
     "allow-disconnect",
     "allow-set-param",
+    "allow-unmute-on-close",
     "allow-open-file",
     "allow-capture-file",
     "allow-save-file",

@@ -11,7 +11,7 @@ use std::time::Duration;
 use serde::Serializer;
 use tauri::State;
 use tauri::ipc::Channel;
-use tauri::{Manager, WindowEvent};
+use tauri::{Manager, Window, WindowEvent};
 use xr18_core::MIXER_PORT;
 use xr18_core::discovery::{self, MixerInfo};
 use xr18_core::osc::Value;
@@ -68,6 +68,8 @@ struct Active {
 struct App {
     active: Mutex<Option<Active>>,
     file: Mutex<Option<OpenFile>>,
+    /// Muted only for as long as this app runs.
+    unmute: Mutex<Vec<String>>,
 }
 
 impl App {
@@ -79,7 +81,12 @@ impl App {
         self.file.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn unmute(&self) -> MutexGuard<'_, Vec<String>> {
+        self.unmute.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn disconnect(&self) {
+        self.unmute().clear();
         if let Some(active) = self.active().take() {
             // A file on its way would otherwise keep the old connection alive.
             let _ = active.session.stop_sending();
@@ -147,13 +154,43 @@ fn set_param(app: State<'_, App>, address: String, value: Value) -> Result<(), A
     Ok(active.session.set(&address, value)?)
 }
 
+/// Solo in PA mutes strips. If the window closes meanwhile, nobody would be left to unmute them.
+#[tauri::command]
+fn unmute_on_close(app: State<'_, App>, addresses: Vec<String>) {
+    *app.unmute() = addresses.into_iter().filter(|a| a.ends_with("/mix/on")).collect();
+}
+
+/// Long enough for the unmutes to be sent and, if one is lost, sent again.
+const UNMUTE_TIME: Duration = Duration::from_millis(600);
+
+/// Unmutes what `unmute_on_close` named, then closes the window. False if there is nothing to do.
+fn unmute_first(window: &Window) -> bool {
+    let app = window.state::<App>();
+    let addresses = std::mem::take(&mut *app.unmute());
+    if addresses.is_empty() {
+        return false;
+    }
+    if let Some(active) = app.active().as_ref() {
+        for address in &addresses {
+            let _ = active.session.set(address, Value::Int(1));
+        }
+    }
+    let window = window.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(UNMUTE_TIME).await;
+        let _ = window.destroy();
+    });
+    true
+}
+
 pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(App::default())
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event
-                && file_commands::keep_open(window.app_handle(), window.label())
+                && (file_commands::keep_open(window.app_handle(), window.label())
+                    || unmute_first(window))
             {
                 api.prevent_close();
             }
@@ -164,6 +201,7 @@ pub fn run() -> tauri::Result<()> {
             connect_demo,
             disconnect,
             set_param,
+            unmute_on_close,
             file_commands::open_file,
             file_commands::capture_file,
             file_commands::save_file,
