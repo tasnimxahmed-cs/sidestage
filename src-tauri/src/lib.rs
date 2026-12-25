@@ -8,6 +8,7 @@ mod remote_commands;
 mod setlist;
 mod strip_commands;
 mod strips;
+mod system_commands;
 
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
@@ -54,6 +55,10 @@ enum AppError {
     Setlist(#[from] SetlistProblem),
     #[error("This computer has no folder for the app's data, so nothing can be kept.")]
     NoDataFolder,
+    #[error("There are no backups yet. The first one is made when a strip changes.")]
+    NoBackups,
+    #[error("The window could not be changed: {0}")]
+    Window(#[from] tauri::Error),
 }
 
 impl From<SessionError> for AppError {
@@ -281,6 +286,8 @@ pub fn run() -> tauri::Result<()> {
             remote_commands::remote,
             remote_commands::set_remote,
             remote_commands::remote_songs,
+            system_commands::set_size,
+            system_commands::show_backups,
             file_commands::open_file,
             file_commands::capture_file,
             file_commands::save_file,

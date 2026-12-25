@@ -104,6 +104,7 @@ export function browserDemo(): Transport {
       emit({ type: "link", link: "online" });
       emit({ type: "params", values: [...params] });
       emit({ type: "sync", done: params.size, total: params.size });
+      emit({ type: "health", health: { usual: 3, slowest: 18, lost: 0, levelGap: 60, reading: 1100 } });
     });
     return INFO;
   }
@@ -137,6 +138,7 @@ export function browserDemo(): Transport {
       emit({ type: "params", values: [...params] });
     }),
     remote: demoRemote(),
+    system: { size: async () => {}, showBackups: async () => {} },
     setlist: { read: async () => [], save: async () => {} },
     strips: demoStrips(params, async (values) => {
       for (const done of [0.25, 0.5, 0.75]) {

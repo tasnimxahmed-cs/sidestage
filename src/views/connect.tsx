@@ -2,11 +2,16 @@ import { version } from "../../package.json";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { fileDesk, useFile } from "../lib/files";
 import { recall, remember } from "../lib/prefs";
+import { settings } from "../lib/settings";
 import { mixer, useStatus } from "../lib/store";
 import type { FileInfo, MixerInfo } from "../lib/types";
 import { Logo, RunningLights } from "../ui/brand";
+import { GearIcon } from "./settings";
 
-export function ConnectView({ onEdit }: { onEdit(): void }) {
+/** Once each time the app starts. Someone who disconnects wants to stay disconnected. */
+let mayReconnect = true;
+
+export function ConnectView({ onEdit, onSettings }: { onEdit(): void; onSettings(): void }) {
   const file = useFile();
   const status = useStatus();
   const [found, setFound] = useState<MixerInfo[]>();
@@ -34,6 +39,12 @@ export function ConnectView({ onEdit }: { onEdit(): void }) {
       setProblem(String(error));
     }
   };
+  useEffect(() => {
+    if (!mayReconnect) return;
+    mayReconnect = false;
+    const last = recall("ip");
+    if (last && settings().state.reconnect === "yes") void connect({ ip: last });
+  }, []);
   const openFile = async (kind: FileInfo["kind"]) => {
     setProblem(undefined);
     try {
@@ -60,7 +71,12 @@ export function ConnectView({ onEdit }: { onEdit(): void }) {
       </header>
       <div className="connect-side">
         <div className="connect-panel">
-          <h1>Connect to Your Mixer</h1>
+          <div className="connect-title">
+            <h1>Connect to Your Mixer</h1>
+            <button className="toggle toggle-icon" onClick={onSettings} aria-label="Settings" title="Settings">
+              <GearIcon />
+            </button>
+          </div>
           <div className="connect-found" aria-live="polite">
             {found === undefined && <p className="quiet">Looking on this network…</p>}
             {found?.map((info) => (

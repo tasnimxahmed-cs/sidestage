@@ -456,6 +456,7 @@ export const Choice = ({ address, label, options }: { address: string; label: st
 export function Confirm({
   title,
   action,
+  cancel = "Cancel",
   onConfirm,
   onClose,
   ready = true,
@@ -464,6 +465,8 @@ export function Confirm({
 }: {
   title: string;
   action: string;
+  /** The other answer, if it is more than closing this. */
+  cancel?: string;
   /** False while something still has to be chosen. */
   ready?: boolean;
   wide?: boolean;
@@ -495,7 +498,7 @@ export function Confirm({
         <div className="dialog-actions">
           {onConfirm && (
             <button type="button" className="button" onClick={() => dialog.current?.close()}>
-              Cancel
+              {cancel}
             </button>
           )}
           <button type="submit" className="button button-primary" disabled={!ready}>

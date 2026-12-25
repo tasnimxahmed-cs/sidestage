@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useFile } from "./lib/files";
 import { clearMeters } from "./lib/meter-loop";
 import { paSolo } from "./lib/pa-solo";
-import { recall, remember } from "./lib/prefs";
+import { settings } from "./lib/settings";
 import { mixer, useAnyOn, useStatus } from "./lib/store";
 import { allStrips, channels, type Strip } from "./lib/strips";
 import { Confirm, Toggle, useEditable } from "./ui/controls";
@@ -16,11 +17,12 @@ import { FxView } from "./views/fx";
 import { LineupView } from "./views/lineup";
 import { MixerView, START_PLACE, type MixerPlace } from "./views/mixer";
 import { RoutingView } from "./views/routing";
+import { GearIcon, SettingsView } from "./views/settings";
 import { SnapshotsView } from "./views/snapshots";
 
 const SOLOS = allStrips.map((strip) => strip.solo);
 
-type View = "mixer" | "channel" | "lineup" | "fx" | "routing" | "snapshots" | "file";
+type View = "mixer" | "channel" | "lineup" | "fx" | "routing" | "snapshots" | "file" | "settings";
 const VIEWS: { id: View; label: string }[] = [
   { id: "mixer", label: "Mixer" },
   { id: "channel", label: "Channel" },
@@ -43,19 +45,14 @@ async function leave() {
 /** Long enough for the unmutes to be sent and, if one is lost, sent again. */
 const UNMUTE_MS = 600;
 
-function useTheme() {
-  const [theme, setTheme] = useState(() => (recall("theme") === "light" ? "light" : "dark"));
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    remember("theme", theme);
-  }, [theme]);
-  return { theme, flip: () => setTheme(theme === "dark" ? "light" : "dark") };
-}
-
 export function App() {
   const status = useStatus();
-  const { theme, flip } = useTheme();
+  const { info: file } = useFile();
   const [view, setView] = useState<View>("mixer");
+  /** The settings on the first screen, where there are no tabs. */
+  const [settingUp, setSettingUp] = useState(false);
+  /** Whether to use the open file or what is on the mixer. */
+  const [choosing, setChoosing] = useState(false);
   const [strip, setStrip] = useState<Strip>(channels[0]!);
   const [slot, setSlot] = useState(1);
   const [place, setPlace] = useState<MixerPlace>(START_PLACE);
@@ -79,6 +76,18 @@ export function App() {
   };
 
   const connected = status.phase === "connected";
+  const wasConnected = useRef(false);
+  // Only for a connection that someone made. After a dropout it stays connected, and nothing asks mid-song.
+  useEffect(() => {
+    if (connected && !wasConnected.current) {
+      const { openFile, firstTab } = settings().state;
+      setView(file && openFile === "file" ? "file" : firstTab);
+      setChoosing(file !== undefined && openFile === "ask");
+      setSettingUp(false);
+    }
+    wasConnected.current = connected;
+  }, [connected, file]);
+
   if (editing) {
     return (
       <EditView
@@ -91,7 +100,13 @@ export function App() {
       />
     );
   }
-  if (!connected) return <ConnectView onEdit={() => setEditing(true)} />;
+  if (!connected) {
+    return settingUp ? (
+      <SettingsView onBack={() => setSettingUp(false)} />
+    ) : (
+      <ConnectView onEdit={() => setEditing(true)} onSettings={() => setSettingUp(true)} />
+    );
+  }
 
   const name = status.info?.name || status.info?.model || "the mixer";
   return (
@@ -127,15 +142,8 @@ export function App() {
             Clear Solo
           </button>
           <PaSoloButton />
-          <button className="toggle" onClick={flip} aria-label={theme === "dark" ? "Light Theme" : "Dark Theme"} title={theme === "dark" ? "Light Theme" : "Dark Theme"}>
-            <span className="theme-word">
-              {theme === "dark" ? "Light" : "Dark"}
-              <span className="toggle-extra"> Theme</span>
-            </span>
-            <svg className="theme-icon" viewBox="0 0 16 16" aria-hidden="true">
-              <circle cx="8" cy="8" r="6" />
-              <path d="M8 2a6 6 0 0 1 0 12Z" />
-            </svg>
+          <button className="toggle toggle-icon" aria-pressed={view === "settings"} onClick={() => setView("settings")} aria-label="Settings" title="Settings">
+            <GearIcon />
           </button>
         </div>
         {!lost && status.sync < 1 && (
@@ -152,7 +160,7 @@ export function App() {
       )}
       {!lost && <PaSoloBar />}
       <main className="view" data-lost={lost}>
-        <Guard key={view} what={`The ${VIEWS.find((v) => v.id === view)!.label} View`} hint="The other tabs still work.">
+        <Guard key={view} what={`The ${VIEWS.find((v) => v.id === view)?.label ?? "Settings"} View`} hint="The other tabs still work.">
           {view === "mixer" && (
             <MixerView
               place={place}
@@ -176,8 +184,23 @@ export function App() {
           {view === "routing" && <RoutingView onOpen={open} />}
           {view === "snapshots" && <SnapshotsView />}
           {view === "file" && <FileView onEdit={() => setEditing(true)} />}
+          {view === "settings" && <SettingsView />}
         </Guard>
       </main>
+      {choosing && file && (
+        <Confirm
+          title="Use Your File or the Mixer’s Sound?"
+          action="Show My File"
+          cancel="Keep the Mixer’s"
+          onConfirm={() => setView("file")}
+          onClose={() => setChoosing(false)}
+        >
+          <p>
+            <strong>{file.name}</strong> is open{file.changed ? ", with changes that are not saved" : ""}. {name} still has its own sound.
+          </p>
+          <p className="quiet">Your file opens with a list of what it would change. Nothing is sent until you press Send. If you keep the mixer’s sound, your file stays open in File.</p>
+        </Confirm>
+      )}
       {leaving && (
         <Confirm
           title={`Disconnect from ${name}?`}

@@ -7,6 +7,7 @@ import type { ChannelCheck, Place, Role, Roster, RosterEntry } from "../lib/type
 import { NameDialog, PlaceMenus, useLoading } from "../ui/assign";
 import { Confirm, useEditable, useStripColor, useStripName } from "../ui/controls";
 import { Report, useAttempt } from "../ui/report";
+import { StripFiles } from "../ui/strip-files";
 
 /* ---- Channels -------------------------------------------------------------- */
 
@@ -375,9 +376,7 @@ const PAGES = ["Channels", "People and Gains"] as const;
 export function LineupView({ onOpen }: { onOpen(strip: Strip): void }) {
   const { roster, problem } = useRoster();
   const [page, setPage] = useState<(typeof PAGES)[number]>("Channels");
-  const [incoming, setIncoming] = useState<{ name: string; people: number; strips: number }>();
   const { problem: failed, attempt } = useAttempt();
-  const had = roster?.people.length ?? 0;
   return (
     <div className="lineup">
       <header className="lineup-head">
@@ -389,27 +388,11 @@ export function LineupView({ onOpen }: { onOpen(strip: Strip): void }) {
           ))}
         </div>
         <div className="file-actions">
-          <button className="button" onClick={() => attempt(async () => setIncoming(await rosterDesk().import()))}>
-            Import
-          </button>
-          <button className="button" disabled={!had} onClick={() => attempt(() => rosterDesk().export())}>
-            Export
-          </button>
+          <StripFiles attempt={attempt} />
         </div>
       </header>
       {[problem, failed].map((text, i) => text && <p key={i} className="problem" role="alert">{text}</p>)}
       {roster && (page === "Channels" ? <Channels roster={roster} onOpen={onOpen} /> : <People roster={roster} />)}
-      {incoming && (
-        <Confirm title={had ? "Replace All Your Strips?" : `Import ${incoming.name}?`} action={had ? "Replace" : "Import"} onConfirm={() => void rosterDesk().takeImport()} onClose={() => setIncoming(undefined)}>
-          <p>
-            {incoming.name} has {plural(incoming.people, "person", "people")} and {plural(incoming.strips, "strip")}.
-          </p>
-          <p className="quiet">
-            {had ? `They replace the ${plural(had, "person", "people")} you have now, with their strips, gains and lineup. A copy is kept in the Strip Backups folder. ` : ""}
-            The mixer does not change.
-          </p>
-        </Confirm>
-      )}
     </div>
   );
 }

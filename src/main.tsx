@@ -7,6 +7,7 @@ import { paSolo } from "./lib/pa-solo";
 import { initRemote } from "./lib/remote";
 import { initRoster } from "./lib/roster";
 import { initSetlist } from "./lib/setlist";
+import { initSettings } from "./lib/settings";
 import { initStore } from "./lib/store";
 import { loadTransport } from "./lib/transport";
 import { Guard } from "./ui/guard";
@@ -15,6 +16,7 @@ import "./styles/app.css";
 
 const transport = await loadTransport();
 const store = initStore(transport);
+initSettings(transport.system);
 initFiles(transport.files);
 initRoster(transport.strips);
 initRemote(transport.remote, initSetlist(transport.setlist));

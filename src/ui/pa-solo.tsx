@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { paSolo, usePaSolo, useSoloedInputs } from "../lib/pa-solo";
+import { SOLO_POINT, paSolo, usePaSolo, useSoloedInputs } from "../lib/pa-solo";
 import { mixer, useSending, useStatus } from "../lib/store";
 import { nameOf, type Strip } from "../lib/strips";
 import { Confirm, useEditable } from "./controls";
@@ -7,8 +7,6 @@ import { Confirm, useEditable } from "./controls";
 const label = (strip: Strip) => String(mixer().get(nameOf(strip)) || strip.fallback);
 
 const POINTS = ["Before the Fader", "After the Fader"];
-/** Channels and buses have a setting each. Here they go together. */
-const SOLO_POINT = ["/config/solo/chmode", "/config/solo/busmode"];
 
 /** Turning it on asks first. Turning it off never does. */
 export function PaSoloButton() {

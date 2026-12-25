@@ -46,6 +46,10 @@ const desktop: Transport = {
     turn: (on) => invoke("set_remote", { on }),
     songs: (songs) => invoke("remote_songs", { songs }),
   },
+  system: {
+    size: (percent) => invoke("set_size", { percent }),
+    showBackups: () => invoke("show_backups"),
+  },
 };
 
 /** The browser version exists for design work. It is left out of the real app. */

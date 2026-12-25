@@ -141,16 +141,20 @@ h2 {
   stroke-linejoin: round;
 }
 
-.theme-icon {
-  display: none;
-  width: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
+.toggle.toggle-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  padding: 0;
 }
 
-.theme-icon path {
-  fill: currentColor;
+.gear {
+  width: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
 }
 
 /* Over the row below, and never over a fader or a mute. It takes no clicks. */
@@ -2492,6 +2496,109 @@ input.param-value {
   box-shadow: inset 0 0 0 3px var(--accent);
 }
 
+/* ---- Settings ------------------------------------------------------------------------ */
+
+.settings {
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px var(--pad) 14px;
+}
+
+.settings-head + .settings-cards {
+  padding: 0 var(--pad) var(--pad);
+}
+
+/* Columns and not a grid, so that a short card leaves no hole beside a tall one. */
+.settings-cards {
+  columns: 460px;
+  column-gap: 12px;
+}
+
+.settings-cards > * {
+  break-inside: avoid;
+  margin-bottom: 12px;
+}
+
+.settings-version {
+  padding: 0 16px;
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+}
+
+.setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  min-height: 38px;
+}
+
+.setting-label {
+  flex: 1 1 150px;
+  display: grid;
+  gap: 2px;
+}
+
+.setting select {
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+  background: var(--well);
+}
+
+.health {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.health[data-quality="uneven"] .status-light {
+  background: var(--signal-warm);
+}
+
+.health[data-quality="poor"] .status-light {
+  background: var(--signal-hot);
+}
+
+/* The longest text takes two lines, so that the numbers below do not jump. */
+.health-text {
+  min-height: 2.7em;
+}
+
+.facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 7px 14px;
+}
+
+.facts dt {
+  color: var(--text-quiet);
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.connect-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 /* ---- Phone remote ------------------------------------------------------------------- */
 
 .remote-button[data-active="true"] {
@@ -3043,6 +3150,7 @@ input.param-value {
 
 .dialog-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
@@ -3147,11 +3255,9 @@ input.param-value {
     width: 28px;
     padding: 0;
   }
-  .theme-word {
-    display: none;
-  }
-  .theme-icon {
-    display: block;
+  .topbar .toggle.toggle-icon {
+    width: 30px;
+    padding: 0;
   }
 }
 

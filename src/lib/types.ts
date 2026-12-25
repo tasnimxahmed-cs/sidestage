@@ -17,7 +17,20 @@ export type MixerEvent =
   | { type: "meters"; id: number; values: number[] }
   | { type: "sync"; done: number; total: number }
   /** Progress of sending a file. */
-  | { type: "sending"; done: number; total: number };
+  | { type: "sending"; done: number; total: number }
+  | { type: "health"; health: Health };
+
+/** How good the connection is, over the last ten seconds. Times are in ms, and null if nothing came. */
+export interface Health {
+  usual: number | null;
+  slowest: number | null;
+  /** In percent. */
+  lost: number;
+  /** The longest time without new levels. */
+  levelGap: number | null;
+  /** How long it last took to read the whole mixer. */
+  reading: number | null;
+}
 
 /** The one seam between the interface and whatever is providing a mixer. */
 export interface Transport {
@@ -32,6 +45,14 @@ export interface Transport {
   strips: StripAccess;
   setlist: SetlistAccess;
   remote: RemoteAccess;
+  system: SystemAccess;
+}
+
+export interface SystemAccess {
+  /** How large everything in the window is, in percent. */
+  size(percent: number): Promise<void>;
+  /** Shows the folder with copies of the strips. */
+  showBackups(): Promise<void>;
 }
 
 /** What a phone needs to find its page. Mirrors `Invitation` in crates/phone-remote. */

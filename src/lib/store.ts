@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 import { History, type HistoryState } from "./history";
-import type { LinkState, MixerEvent, MixerInfo, Transport, Value } from "./types";
+import type { Health, LinkState, MixerEvent, MixerInfo, Transport, Value } from "./types";
 
 export interface Status {
   phase: "disconnected" | "connecting" | "connected";
@@ -38,6 +38,9 @@ export class MixerStore {
   private songListeners = new Set<Listener>();
   readonly history = new History(this);
   status: Status = DISCONNECTED;
+  /** Apart from the status, because it is new every second. */
+  health?: Health;
+  private healthListeners = new Set<Listener>();
 
   constructor(readonly transport: Pick<Transport, "discover" | "connect" | "connectDemo" | "disconnect" | "set" | "unmuteOnClose">) {}
 
@@ -65,6 +68,16 @@ export class MixerStore {
     this.statusListeners.add(listener);
     return () => void this.statusListeners.delete(listener);
   };
+
+  subscribeHealth = (listener: Listener) => {
+    this.healthListeners.add(listener);
+    return () => void this.healthListeners.delete(listener);
+  };
+
+  private setHealth(health: Health | undefined) {
+    this.health = health;
+    this.healthListeners.forEach((listener) => listener());
+  }
 
   /** Tells when a snapshot is being loaded, here or on another device. The mixer is still to be read again then. */
   onSong(listener: Listener): () => void {
@@ -213,6 +226,7 @@ export class MixerStore {
     this.history.clear();
     this.values.clear();
     this.outgoing.clear();
+    this.setHealth(undefined);
     this.update({ ...DISCONNECTED, phase: "connecting", demo });
     const onEvent = (event: MixerEvent) => {
       if (generation === this.generation) this.receive(event);
@@ -248,6 +262,9 @@ export class MixerStore {
       case "sending":
         // The last one can arrive after the answer that it is over.
         if (this.status.sending !== undefined) this.setSending(event.total ? event.done / event.total : 1);
+        break;
+      case "health":
+        this.setHealth(event.health);
         break;
       case "link":
         if (event.link === "lost") {
@@ -299,6 +316,12 @@ export function useText(address: string): string {
 export function useStatus(): Status {
   const store = useDesk();
   return useSyncExternalStore(store.subscribeStatus, () => store.status);
+}
+
+/** Of the mixer's connection. Undefined until the first second is over. */
+export function useHealth(): Health | undefined {
+  const store = mixer();
+  return useSyncExternalStore(store.subscribeHealth, () => store.health);
 }
 
 /** Whether many values are on their way, so that saving now would keep half of them. */

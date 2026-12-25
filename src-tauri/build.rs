@@ -12,6 +12,8 @@ fn main() {
         "remote",
         "set_remote",
         "remote_songs",
+        "set_size",
+        "show_backups",
         "open_file",
         "capture_file",
         "save_file",

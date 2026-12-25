@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { recall, remember } from "./prefs";
-import { mixer, type MixerStore } from "./store";
+import { mixer, useNumber, type MixerStore } from "./store";
 import { channels, dcas, groupBits, lineIn, type Strip } from "./strips";
 
 /**
@@ -13,6 +13,14 @@ import { channels, dcas, groupBits, lineIn, type Strip } from "./strips";
  */
 
 export const INPUTS: Strip[] = [...channels, lineIn];
+/** Whether the headphones hear solo before or after the fader. Channels and buses have a setting each, and go together here. */
+export const SOLO_POINT = ["/config/solo/chmode", "/config/solo/busmode"] as const;
+/** 0 before the fader, 1 after it, and nothing if channels and buses differ. */
+export function useSoloPoint(): number | undefined {
+  const [channel, bus] = [useNumber(SOLO_POINT[0]), useNumber(SOLO_POINT[1])];
+  return channel === bus ? channel : undefined;
+}
+
 /** Which strips are muted, and on which mixer. */
 const LEFT_MUTED = "paSoloMuted";
 

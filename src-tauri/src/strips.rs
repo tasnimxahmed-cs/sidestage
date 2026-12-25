@@ -19,7 +19,7 @@ use crate::files::{
 use crate::recognize;
 
 const FILE: &str = "strips.json";
-const BACKUPS: &str = "Strip Backups";
+pub const BACKUPS: &str = "Strip Backups";
 /// A copy is made on each day that something changes.
 const KEPT_BACKUPS: usize = 60;
 const DAY: u64 = 24 * 60 * 60;
