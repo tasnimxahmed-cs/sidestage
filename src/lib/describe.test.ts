@@ -33,6 +33,11 @@ test("values are written the way people read them", () => {
     ["/ch/01/config/color", "10", "Green, inverted"],
     ["/ch/01/eq/1/type", "PEQ", "Bell"],
     ["/ch/01/dyn/ratio", "3.0", "3.0:1"],
+    ["/ch/01/config/insrc", "In05", "Mic 5"],
+    ["/ch/01/config/insrc", "R", "Line 18"],
+    ["/rtn/aux/config/rtnsrc", "U0102", "USB 1/2"],
+    ["/routing/usb/17/src", "L", "Main Left"],
+    ["/routing/aux/01/pos", "PREEQ+M", "Pre EQ + Mute"],
   ] as const) {
     expect(readable(address, text), address).toBe(expected);
   }

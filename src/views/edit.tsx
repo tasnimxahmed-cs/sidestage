@@ -8,12 +8,14 @@ import { PaSoloBar } from "../ui/pa-solo";
 import { ChannelView } from "./channel";
 import { FxView } from "./fx";
 import { MixerView, START_PLACE } from "./mixer";
+import { RoutingView } from "./routing";
 
-type View = "mixer" | "channel" | "fx";
+type View = "mixer" | "channel" | "fx" | "routing";
 const VIEWS: { id: View; label: string }[] = [
   { id: "mixer", label: "Mixer" },
   { id: "channel", label: "Channel" },
   { id: "fx", label: "FX" },
+  { id: "routing", label: "Routing" },
 ];
 
 /** The normal views, on a file. Nothing here can reach the mixer. */
@@ -26,6 +28,10 @@ export function EditView({ onDone, connected, lost }: { onDone(): void; connecte
   const [problem, setProblem] = useState<string>();
   if (!info) return null;
   const scene = info.kind === "scene";
+  const open = (opened: Strip) => {
+    setStrip(opened);
+    setView("channel");
+  };
   const save = async (ask: boolean) => {
     setProblem(undefined);
     try {
@@ -104,15 +110,10 @@ export function EditView({ onDone, connected, lost }: { onDone(): void; connecte
               />
             ) : view === "fx" ? (
               <FxView slot={slot} onPick={setSlot} />
+            ) : view === "routing" ? (
+              <RoutingView onOpen={open} />
             ) : (
-              <MixerView
-                place={place}
-                onPlace={setPlace}
-                onOpen={(opened) => {
-                  setStrip(opened);
-                  setView("channel");
-                }}
-              />
+              <MixerView place={place} onPlace={setPlace} onOpen={open} />
             )}
           </Guard>
         </main>

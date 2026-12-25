@@ -1,4 +1,5 @@
 import { EFFECTS, controlsOf, readSetting, settingName, type Control, type Effect } from "./effects";
+import { INPUTS, pointWord, sourceWord } from "./routing";
 import { EQ_TYPES, GATE_MODES } from "./scale";
 import { allStrips, type Strip } from "./strips";
 import type { Change, Part, Warning } from "./types";
@@ -90,7 +91,7 @@ const SETTINGS: Record<string, string> = {
   "solo/dimpfl": "Dim on PFL",
 };
 
-const OUTPUTS: Record<string, string> = { main: "Main", aux: "Aux", p16: "Ultranet", usb: "USB" };
+const OUTPUTS: Record<string, string> = { aux: "Aux", p16: "Ultranet", usb: "USB" };
 const EQ_PARTS: Record<string, string> = { type: "Type", f: "Frequency", g: "Gain", q: "Width (Q)" };
 
 export interface Place {
@@ -155,7 +156,8 @@ export function describe(address: string, effectIn = nothing): Place {
       return { group: "effects", label: `FX ${n} ${control ? settingName(control) : `Setting ${Number(rest[1])}`}` };
     }
     case "routing": {
-      const output = `${OUTPUTS[second] ?? second} ${Number(rest[0])}`;
+      const n = Number(rest[0]);
+      const output = second === "main" ? (n === 1 ? "Main Out" : "Phones") : `${OUTPUTS[second] ?? second} ${n}`;
       return { group: "routing", label: rest[1] === "pos" ? `${output} Taken From` : output };
     }
   }
@@ -184,6 +186,10 @@ export function readable(address: string, text: string, effectIn = nothing): str
   }
   // `Fx1A` is side A of the first slot.
   if (address.endsWith("/insert/fxslot")) return text === "OFF" ? "None" : text.replace(/^Fx(\d)(.*)$/, "FX $1 $2").trim();
+  // Here L and R are the line inputs. In an output they are the main mix.
+  if (address.endsWith("/config/insrc") && text.length === 1) return INPUTS[text === "L" ? 16 : 17]!;
+  if (/\/routing\/.*\/src$|\/config\/(ins|rtns)rc$/.test(address)) return sourceWord(text);
+  if (address.startsWith("/routing/")) return pointWord(text);
   if (text === "-oo") return "-∞ dB";
   if (address.startsWith("/config/mute/")) return text === "ON" ? "Muted" : "Off";
   // The mixer stores whether a strip is on, which is the opposite of muted.

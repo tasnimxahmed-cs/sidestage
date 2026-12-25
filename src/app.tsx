@@ -13,15 +13,17 @@ import { EditView } from "./views/edit";
 import { FileView } from "./views/file";
 import { FxView } from "./views/fx";
 import { MixerView, START_PLACE, type MixerPlace } from "./views/mixer";
+import { RoutingView } from "./views/routing";
 import { SnapshotsView } from "./views/snapshots";
 
 const SOLOS = allStrips.map((strip) => strip.solo);
 
-type View = "mixer" | "channel" | "fx" | "snapshots" | "file";
+type View = "mixer" | "channel" | "fx" | "routing" | "snapshots" | "file";
 const VIEWS: { id: View; label: string }[] = [
   { id: "mixer", label: "Mixer" },
   { id: "channel", label: "Channel" },
   { id: "fx", label: "FX" },
+  { id: "routing", label: "Routing" },
   { id: "snapshots", label: "Snapshots" },
   { id: "file", label: "File" },
 ];
@@ -67,6 +69,11 @@ export function App() {
   useEffect(() => {
     if (status.phase === "disconnected") setPlace(START_PLACE);
   }, [status.phase]);
+
+  const open = (opened: Strip) => {
+    setStrip(opened);
+    setView("channel");
+  };
 
   const connected = status.phase === "connected";
   if (editing) {
@@ -140,10 +147,7 @@ export function App() {
             <MixerView
               place={place}
               onPlace={setPlace}
-              onOpen={(opened) => {
-                setStrip(opened);
-                setView("channel");
-              }}
+              onOpen={open}
             />
           )}
           {view === "channel" && (
@@ -157,6 +161,7 @@ export function App() {
             />
           )}
           {view === "fx" && <FxView slot={slot} onPick={setSlot} />}
+          {view === "routing" && <RoutingView onOpen={open} />}
           {view === "snapshots" && <SnapshotsView />}
           {view === "file" && <FileView onEdit={() => setEditing(true)} />}
         </Guard>

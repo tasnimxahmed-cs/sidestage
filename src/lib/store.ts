@@ -242,8 +242,10 @@ export function useKnown(address: string): boolean {
   return useValue(address) !== undefined;
 }
 
-/** Whether any of these switches is on. Pass the same array every time. */
-export function useAnyOn(addresses: string[]): boolean {
+/** False for a file, which makes no sound: nothing moves on its meters, and nothing in it can be too loud yet. */
+export const useHasSound = () => useDesk() === mixer();
+
+function useMany<T>(addresses: string[], read: (store: MixerStore) => T): T {
   const store = useDesk();
   return useSyncExternalStore(
     useCallback(
@@ -253,6 +255,16 @@ export function useAnyOn(addresses: string[]): boolean {
       },
       [store, addresses],
     ),
-    () => addresses.some((address) => store.get(address) === 1),
+    () => read(store),
   );
+}
+
+/** Whether any of these switches is on. Pass the same array every time. */
+export const useAnyOn = (addresses: string[]): boolean =>
+  useMany(addresses, (store) => addresses.some((address) => store.get(address) === 1));
+
+/** Several texts at once, for a menu that lists many names. Pass the same array every time. */
+export function useTexts(addresses: string[]): string[] {
+  // One text, because React compares what it gets with what it had.
+  return useMany(addresses, (store) => addresses.map((address) => store.get(address) ?? "").join("\n")).split("\n");
 }

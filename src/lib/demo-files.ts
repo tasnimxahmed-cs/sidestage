@@ -11,6 +11,7 @@ export function demoFiles(mixer: Map<string, Value>, onEvent: (done: number, tot
     if (/^\/fx\/|\/insert\//.test(address)) return "effects";
     if (address.startsWith("/headamp")) return address.endsWith("gain") ? "gain" : "phantom";
     if (/config\/(name|color)$/.test(address)) return "names";
+    if (/^\/routing\/|\/config\/(ins|rtns)rc$|\/rtnsw$/.test(address)) return "routing";
     if (/\/on$/.test(address) && /\/mix\/on$|^\/dca/.test(address)) return "mutes";
     if (/\/mix\/\d\d\//.test(address)) return "sends";
     if (/\/(fader|pan|lr)$/.test(address)) return "faders";

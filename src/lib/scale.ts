@@ -143,6 +143,7 @@ export const scales = {
   level,
   micGain: inSteps(linear(-12, 60, signedDb)),
   lineGain: inSteps(linear(-12, 20, signedDb)),
+  usbTrim: inSteps(linear(-18, 18, signedDb)),
   lowCut: logarithmic(20, 400, formatHz),
   eqFrequency: logarithmic(20, 20000, formatHz),
   eqGain: inSteps(linear(-15, 15, signedDb)),

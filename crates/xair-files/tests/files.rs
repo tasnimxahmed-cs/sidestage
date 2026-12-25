@@ -103,7 +103,7 @@ fn files_and_the_parameter_list_cover_the_same_ground() {
     for param in registry().iter().filter(|p| !p.address.starts_with("/-")) {
         assert!(in_files.contains(param.address.as_str()), "{} is not in files", param.address);
     }
-    assert_eq!(registry().iter().filter(|p| p.tier == Tier::Files).count(), 1_113);
+    assert_eq!(registry().iter().filter(|p| p.tier == Tier::Files).count(), 968);
 }
 
 /// Tries the ends of every value's range, so that the two lists cannot disagree

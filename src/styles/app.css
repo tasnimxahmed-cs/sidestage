@@ -197,6 +197,133 @@ h2 {
   opacity: 0.45;
 }
 
+/* ---- Routing ------------------------------------------------------------- */
+
+.routing {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.routing-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.routing-setups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+}
+
+.routing-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+/* Columns and not a grid, so that the numbers run down and not across. */
+.routes {
+  columns: 420px;
+  column-gap: 10px;
+}
+
+.routes-inputs {
+  columns: 480px;
+}
+
+.route {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 5px 8px 5px 14px;
+  margin-bottom: var(--gap);
+  border-radius: var(--radius-medium);
+  background: var(--surface);
+  break-inside: avoid;
+}
+
+.route-name {
+  flex: none;
+  width: 80px;
+  white-space: nowrap;
+}
+
+.route select {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+  background: var(--well);
+}
+
+.route select + select {
+  flex: 0 1 132px;
+}
+
+.route-input {
+  padding-left: 4px;
+}
+
+.route-input .picker-item {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--text);
+}
+
+.route-number {
+  flex: none;
+  width: 38px;
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+}
+
+.route-own,
+.route-usb {
+  flex: none;
+  display: flex;
+  width: 88px;
+  font-size: var(--size-small);
+}
+
+.route-own > span {
+  padding-left: 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.route-usb {
+  width: 100px;
+}
+
+/* The one that is not heard steps back, but can still be set up. */
+.route-input:not([data-usb="true"]) .route-usb select,
+.route-input[data-usb="true"] .route-own > * {
+  border-color: transparent;
+  background: none;
+  color: var(--text-quiet);
+}
+
+.source-switch {
+  flex: none;
+}
+
+.source-switch .segment {
+  height: 26px;
+  padding: 0 10px;
+  font-size: var(--size-small);
+}
+
 /* ---- Shared controls ---------------------------------------------------- */
 
 .segments {
@@ -232,13 +359,6 @@ h2 {
 
 .segments-main .segment {
   padding: 0 20px;
-}
-
-.segments-label {
-  padding: 0 4px 0 13px;
-  color: var(--text-quiet);
-  font-size: var(--size-small);
-  white-space: nowrap;
 }
 
 .toggle {
@@ -2386,7 +2506,7 @@ input.param-value {
   }
 }
 
-@media (width < 940px) {
+@media (width < 1240px) {
   .topbar-label,
   .topbar .toggle-extra {
     display: none;
@@ -2394,22 +2514,22 @@ input.param-value {
   .segments-main .segment {
     padding: 0 10px;
   }
+}
+
+@media (width < 940px) {
   .picker {
     width: 122px;
   }
   .file-body {
     grid-template-columns: 232px 1fr;
   }
-  .segments-sends .segments-label {
-    display: none;
-  }
   .segments-sends .segment {
     padding: 0 9px;
   }
 }
 
-/* No room for a name between five tabs and the mute groups. The light stays. */
-@media (720px <= width < 800px) {
+/* No room for a name between six tabs and the mute groups. The light stays. */
+@media (720px <= width < 900px) {
   .mixer-status-name {
     display: none;
   }
@@ -2417,7 +2537,10 @@ input.param-value {
     gap: 8px;
   }
   .topbar .toggle {
-    padding: 0 10px;
+    padding: 0 8px;
+  }
+  .segments-main .segment {
+    padding: 0 7px;
   }
 }
 

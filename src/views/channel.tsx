@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { COMP_RATIOS, EQ_TYPES, GATE_MODES, dbToFader, scales } from "../lib/scale";
 import { canInsert, insertSlot, slotOfReturn, useEffectIn } from "../lib/effects";
-import { mixer, useDesk, useKnown, useNumber } from "../lib/store";
+import { listens } from "../lib/routing";
+import { useHasSound, useKnown, useNumber } from "../lib/store";
 import {
   SEND_TAPS,
   buses,
@@ -18,10 +19,11 @@ import {
   sendTargets,
   type Strip,
 } from "../lib/strips";
-import { Choice, GroupToggle, ParamSlider, Reduction, Toggle, useEditable, useStripColor, useStripName } from "../ui/controls";
+import { Choice, GroupToggle, Menu, ParamSlider, Reduction, Toggle, useStripColor, useStripName } from "../ui/controls";
 import { EqGraph } from "../ui/eq";
 import { Identity } from "../ui/identity";
 import { InsertCard, MainSettings } from "../ui/effect";
+import { InputMenu, SourceSwitch, UsbMenu } from "../ui/source";
 import { StripView } from "../ui/strip";
 
 function PickerItem({ strip, active, onPick }: { strip: Strip; active: boolean; onPick(strip: Strip): void }) {
@@ -36,60 +38,70 @@ function PickerItem({ strip, active, onPick }: { strip: Strip; active: boolean; 
 }
 
 const LINE_UNITY = scales.lineGain.toPosition(0);
+const USB_UNITY = scales.usbTrim.toPosition(0);
 
+/** What a strip listens to, and how loud that comes in. Only the source in use shows its level. */
 function InputCard({ strip }: { strip: Strip }) {
-  const source = useNumber(`${strip.base}/config/insrc`) + 1;
-  const isMic = source <= 16;
-  // A preset does not say which input it is for, so it holds no gain either.
-  const patched = useKnown(`${strip.base}/config/insrc`);
+  const at = listens(strip);
+  const socket = useNumber(at.input ?? "") + 1;
+  // A channel strip file does not say which input it is for, so it holds no gain either.
+  const patched = useKnown(at.input ?? at.usbReturn);
+  const usb = useNumber(at.usb) === 1;
+  const channel = strip.kind === "channel";
+  const isMic = channel && socket <= 16;
+  const sockets = !patched ? [] : channel ? (socket <= 18 ? [socket] : []) : strip === lineIn ? [17, 18] : [];
   return (
     <section className="card">
       <header>
         <h2>Input</h2>
-        {patched && <span className="card-note">{isMic ? `Mic ${source}` : source <= 18 ? "Line In" : "No Input"}</span>}
+        <SourceSwitch strip={strip} />
       </header>
-      {patched && source <= 18 && (
-        <ParamSlider
-          address={`${headamp(source)}/gain`}
-          label="Gain"
-          scale={isMic ? scales.micGain : scales.lineGain}
-          neutral={isMic ? undefined : LINE_UNITY}
-          buttons
-        />
+      {patched && channel && (
+        <div className="choice">
+          <span className="param-label">Mic/Line Input</span>
+          <InputMenu strip={strip} />
+        </div>
       )}
-      <ParamSlider address={`${strip.base}/preamp/hpf`} label="Low Cut Frequency" scale={scales.lowCut} />
-      <div className="card-toggles">
-        <Toggle address={`${strip.base}/preamp/hpon`}>Low Cut</Toggle>
-        <Toggle address={`${strip.base}/preamp/invert`}>Flip Polarity</Toggle>
-        {patched && isMic && (
-          <Toggle address={`${headamp(source)}/phantom`} tone="mute" confirm={{ title: "Change 48 V Phantom Power?", note: "Mute the channel first, because it can pop loudly." }}>
-            48 V
-          </Toggle>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function LineInCard() {
-  const fromUsb = useNumber(`${lineIn.base}/preamp/rtnsw`) === 1;
-  return (
-    <section className="card">
-      <header>
-        <h2>Input</h2>
-        <span className="card-note">{fromUsb ? "Listens to USB, so these are not in use" : "Line In"}</span>
-      </header>
-      <ParamSlider address={`${headamp(17)}/gain`} label="Trim 17 (Left)" scale={scales.lineGain} neutral={LINE_UNITY} buttons />
-      <ParamSlider address={`${headamp(18)}/gain`} label="Trim 18 (Right)" scale={scales.lineGain} neutral={LINE_UNITY} buttons />
+      {patched && (
+        <div className="choice">
+          <span className="param-label">USB Return</span>
+          <UsbMenu strip={strip} />
+        </div>
+      )}
+      {usb ? (
+        <ParamSlider address={at.usbTrim} label="USB Trim" scale={scales.usbTrim} neutral={USB_UNITY} buttons />
+      ) : (
+        sockets.map((n) => (
+          <ParamSlider
+            key={n}
+            address={`${headamp(n)}/gain`}
+            label={channel ? "Gain" : n === 17 ? "Trim 17 (Left)" : "Trim 18 (Right)"}
+            scale={n <= 16 ? scales.micGain : scales.lineGain}
+            neutral={n <= 16 ? undefined : LINE_UNITY}
+            buttons
+          />
+        ))
+      )}
+      {channel && (
+        <>
+          <ParamSlider address={`${strip.base}/preamp/hpf`} label="Low Cut Frequency" scale={scales.lowCut} />
+          <div className="card-toggles">
+            <Toggle address={`${strip.base}/preamp/hpon`}>Low Cut</Toggle>
+            <Toggle address={`${strip.base}/preamp/invert`}>Flip Polarity</Toggle>
+            {patched && isMic && (
+              <Toggle address={`${headamp(socket)}/phantom`} tone="mute" confirm={{ title: "Change 48 V Phantom Power?", note: "Mute the channel first, because it can pop loudly." }}>
+                48 V
+              </Toggle>
+            )}
+          </div>
+        </>
+      )}
     </section>
   );
 }
 
 const GATE_MARKS = [0, 10, 20, 40, 60];
 const COMP_MARKS = [0, 3, 6, 12, 18, 24];
-
-/** A file has no sound, so its meters would only ever stand still. */
-const useHasSound = () => useDesk() === mixer();
 
 function GateCard({ strip }: { strip: Strip }) {
   const base = `${strip.base}/gate`;
@@ -134,26 +146,15 @@ function CompressorCard({ strip }: { strip: Strip }) {
 
 /** Whether a send follows the fader, the EQ, or neither. */
 function TapChoice({ address, label }: { address: string; label: string }) {
-  const desk = useDesk();
-  const value = useNumber(address);
-  const known = useKnown(address);
-  const editable = useEditable(address);
-  if (!known) return null;
+  if (!useKnown(address)) return null;
   return (
-    <select
+    <Menu
       className="tap"
-      aria-label={`${label} takes its sound from`}
+      address={address}
+      label={`${label} takes its sound from`}
       title="Where this send takes its sound from"
-      value={value}
-      disabled={!editable}
-      onChange={(event) => desk.set(address, Number(event.target.value))}
-    >
-      {SEND_TAPS.map((tap, i) => (
-        <option key={tap} value={i}>
-          {tap}
-        </option>
-      ))}
-    </select>
+      options={SEND_TAPS}
+    />
   );
 }
 
@@ -305,8 +306,7 @@ export function ChannelView({
       <div className="channel-detail" key={strip.id}>
         <Identity strip={strip} />
         <EqCard strip={strip} />
-        {strip.kind === "channel" && <InputCard strip={strip} />}
-        {strip === lineIn && <LineInCard />}
+        {(strip.kind === "channel" || strip.kind === "return") && <InputCard strip={strip} />}
         {strip.kind === "channel" && <GateCard strip={strip} />}
         {strip.compMeter !== undefined && <CompressorCard strip={strip} />}
         {hasGroups(strip) && (onPick || grouped) && <GroupsCard strip={strip} />}

@@ -292,16 +292,16 @@ fn build() -> Registry {
                 add(Tier::Files, &format!("{base}/mix/{send:02}"), &[("pan", FLOAT)]);
             }
         }
-        add(Tier::Files, &format!("{base}/preamp"), &[("rtntrim", FLOAT), ("rtnsw", ON_OFF)]);
+        add(Tier::Detail, &format!("{base}/preamp"), &[("rtntrim", FLOAT), ("rtnsw", ON_OFF)]);
     }
     for base in &channels {
-        add(Tier::Files, &format!("{base}/config"), &[("rtnsrc", choice(17))]);
+        add(Tier::Detail, &format!("{base}/config"), &[("rtnsrc", choice(17))]);
         add(Tier::Files, &format!("{base}/gate"), &[("keysrc", choice(22))]);
         add(Tier::Files, &format!("{base}/gate/filter"), &filter);
         add(Tier::Files, &format!("{base}/automix"), &[("group", choice(2)), ("weight", FLOAT)]);
     }
     for base in &returns {
-        add(Tier::Files, &format!("{base}/config"), &[("rtnsrc", choice(8))]);
+        add(Tier::Detail, &format!("{base}/config"), &[("rtnsrc", choice(8))]);
     }
     for base in channels.iter().chain(&buses).chain([&main]) {
         let slots = if base == &main { 4 } else { 8 };
@@ -348,12 +348,12 @@ fn build() -> Registry {
     );
 
     for output in 1..=2 {
-        add(Tier::Files, &format!("/routing/main/{output:02}"), &[("src", choice(10))]);
+        add(Tier::Detail, &format!("/routing/main/{output:02}"), &[("src", choice(10))]);
     }
     for (group, count, sources) in [("aux", 6, 55), ("p16", 16, 55), ("usb", 18, 37)] {
         for output in 1..=count {
             let route = [("src", choice(sources)), ("pos", choice(10))];
-            add(Tier::Files, &format!("/routing/{group}/{output:02}"), &route);
+            add(Tier::Detail, &format!("/routing/{group}/{output:02}"), &route);
         }
     }
 

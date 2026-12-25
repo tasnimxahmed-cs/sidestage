@@ -401,29 +401,57 @@ export function GroupToggle({ address, group, tone, label, children }: {
   );
 }
 
-export function Choice({ address, label, options }: { address: string; label: string; options: string[] }) {
+/** A menu for one parameter. `groups` puts a heading above each run of options that share one. */
+export function Menu({ address, label, options, groups, className, title, onPick }: {
+  address: string;
+  label: string;
+  options: string[];
+  groups?: string[];
+  className?: string;
+  title?: string;
+  /** Instead of setting it at once. */
+  onPick?(value: number): void;
+}) {
   const desk = useDesk();
   const value = useNumber(address);
   const known = useKnown(address);
   const editable = useEditable(address);
+  const items = options.map((option, i) => (
+    <option key={option} value={i}>
+      {option}
+    </option>
+  ));
   return (
-    <label className="choice">
-      <span className="param-label">{label}</span>
-      <select
-        value={known ? value : ""}
-        disabled={!editable}
-        onChange={(event) => desk.set(address, Number(event.target.value))}
-      >
-        {!known && <option value="">{UNKNOWN}</option>}
-        {options.map((option, i) => (
-          <option key={option} value={i}>
-            {option}
-          </option>
-        ))}
-      </select>
-    </label>
+    <select
+      className={className}
+      aria-label={label}
+      title={title}
+      value={known ? value : ""}
+      disabled={!editable}
+      onChange={(event) => {
+        const next = Number(event.target.value);
+        if (onPick) onPick(next);
+        else desk.set(address, next);
+      }}
+    >
+      {!known && <option value="">{UNKNOWN}</option>}
+      {!groups
+        ? items
+        : [...new Set(groups.slice(0, options.length))].map((group) => (
+            <optgroup key={group} label={group}>
+              {items.filter((_, i) => groups[i] === group)}
+            </optgroup>
+          ))}
+    </select>
   );
 }
+
+export const Choice = ({ address, label, options }: { address: string; label: string; options: string[] }) => (
+  <div className="choice">
+    <span className="param-label">{label}</span>
+    <Menu address={address} label={label} options={options} />
+  </div>
+);
 
 export function Confirm({
   title,
