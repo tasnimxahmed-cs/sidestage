@@ -20,6 +20,7 @@ import {
   sendTargets,
   type Strip,
 } from "../lib/strips";
+import { Assign } from "../ui/assign";
 import { Choice, GroupToggle, Menu, ParamSlider, Reduction, Toggle, useStripColor, useStripName } from "../ui/controls";
 import { EqGraph } from "../ui/eq";
 import { Identity } from "../ui/identity";
@@ -277,10 +278,13 @@ function EqCard({ strip }: { strip: Strip }) {
 
 export function ChannelView({
   strip,
+  assign = false,
   onPick,
   onFx,
 }: {
   strip: Strip;
+  /** Offers the library of strips. Not for a file: loading goes to the mixer. */
+  assign?: boolean;
   /** Left out for a preset, which has only one channel. */
   onPick?(strip: Strip): void;
   /** Opens a slot in the FX view. */
@@ -305,6 +309,7 @@ export function ChannelView({
         </nav>
       )}
       <div className="channel-detail" key={strip.id}>
+        {assign && strip.kind === "channel" && <Assign strip={strip} />}
         <Identity strip={strip} />
         <EqCard strip={strip} />
         {(strip.kind === "channel" || strip.kind === "return") && <InputCard strip={strip} />}

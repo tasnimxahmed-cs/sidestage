@@ -13,16 +13,18 @@ import { ConnectView } from "./views/connect";
 import { EditView } from "./views/edit";
 import { FileView } from "./views/file";
 import { FxView } from "./views/fx";
+import { LineupView } from "./views/lineup";
 import { MixerView, START_PLACE, type MixerPlace } from "./views/mixer";
 import { RoutingView } from "./views/routing";
 import { SnapshotsView } from "./views/snapshots";
 
 const SOLOS = allStrips.map((strip) => strip.solo);
 
-type View = "mixer" | "channel" | "fx" | "routing" | "snapshots" | "file";
+type View = "mixer" | "channel" | "lineup" | "fx" | "routing" | "snapshots" | "file";
 const VIEWS: { id: View; label: string }[] = [
   { id: "mixer", label: "Mixer" },
   { id: "channel", label: "Channel" },
+  { id: "lineup", label: "Lineup" },
   { id: "fx", label: "FX" },
   { id: "routing", label: "Routing" },
   { id: "snapshots", label: "Snapshots" },
@@ -161,6 +163,7 @@ export function App() {
           {view === "channel" && (
             <ChannelView
               strip={strip}
+              assign
               onPick={setStrip}
               onFx={(opened) => {
                 setSlot(opened);
@@ -168,6 +171,7 @@ export function App() {
               }}
             />
           )}
+          {view === "lineup" && <LineupView onOpen={open} />}
           {view === "fx" && <FxView slot={slot} onPick={setSlot} />}
           {view === "routing" && <RoutingView onOpen={open} />}
           {view === "snapshots" && <SnapshotsView />}

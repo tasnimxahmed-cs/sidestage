@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
-import { useFile } from "../lib/files";
 import { paSolo, usePaSolo } from "../lib/pa-solo";
-import { mixer, useNumber } from "../lib/store";
+import { mixer, useNumber, useSending } from "../lib/store";
 import { snapshotName } from "../lib/strips";
 import { Confirm, useEditable } from "../ui/controls";
 
@@ -53,7 +52,7 @@ export function SnapshotsView() {
   const current = useNumber("/-snap/index");
   const editable = useEditable();
   // Saving now would keep half of the old mix and half of the file.
-  const sending = useFile().sending;
+  const sending = useSending();
   const blocked = usePaSolo().muted.length > 0;
   const [selected, setSelected] = useState<number>();
   const [showEmpty, setShowEmpty] = useState(false);

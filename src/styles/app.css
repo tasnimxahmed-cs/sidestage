@@ -381,6 +381,221 @@ h2 {
   font-size: var(--size-small);
 }
 
+/* ---- Channel strips and the lineup ------------------------------------------------ */
+
+.assign {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-large);
+  background: var(--surface);
+}
+
+.assign p,
+.lineup p {
+  margin: 0;
+}
+
+.assign-problem {
+  grid-column: 1 / -1;
+}
+
+.assign-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.assign select,
+.lineup-row select {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+  background: var(--well);
+}
+
+.assign select {
+  height: 38px;
+  flex-basis: 110px;
+}
+
+.assign select[data-empty="true"],
+.lineup-row select[data-empty="true"] {
+  color: var(--text-quiet);
+}
+
+.assign-note {
+  line-height: 1.4;
+}
+
+.lineup {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lineup-head,
+.lineup-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lineup-foot > p {
+  margin-right: auto;
+}
+
+.lineup-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+.lineup-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 8px 0 4px;
+  margin-bottom: 4px;
+  border-radius: var(--radius-medium);
+  background: var(--surface);
+}
+
+.lineup-row select {
+  height: 34px;
+}
+
+.lineup-name {
+  flex: 0 0 168px;
+  min-width: 0;
+  color: var(--text);
+}
+
+.lineup-name .route-number {
+  width: 20px;
+}
+
+.lineup-gain {
+  flex: 0 0 84px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.lineup-gain small {
+  display: block;
+  color: var(--text-quiet);
+}
+
+.lineup-status {
+  flex: 1.4 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gains {
+  border-collapse: separate;
+  border-spacing: 0 4px;
+}
+
+.gains thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--floor);
+  color: var(--text-quiet);
+}
+
+.gains th,
+.gains td {
+  height: 40px;
+  padding: 0 12px;
+  text-align: left;
+  vertical-align: middle;
+  font-weight: 450;
+  white-space: nowrap;
+}
+
+.gains tbody th {
+  vertical-align: top;
+  padding-top: 8px;
+  font-weight: 650;
+}
+
+.gains tbody tr > * {
+  background: var(--surface);
+}
+
+.gains-name:hover {
+  text-decoration: underline;
+}
+
+.gain-box {
+  width: 64px;
+  height: 32px;
+  margin-right: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+  background: var(--well);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.versions {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.versions li {
+  display: grid;
+  gap: 6px;
+}
+
+.version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.versions-remove {
+  justify-self: start;
+}
+
+/* Two lines from the start where it needs them, so that nothing below moves when the comparison arrives. */
+@media (width < 1240px) {
+  .assign-note {
+    min-height: 2.8em;
+  }
+}
+
+@media (width < 1000px) {
+  .lineup-name {
+    flex-basis: 112px;
+  }
+  .lineup-gain {
+    flex-basis: 66px;
+  }
+  .lineup-row select {
+    padding: 0 3px;
+  }
+}
+
 /* ---- Shared controls ---------------------------------------------------- */
 
 .segments {
@@ -2585,7 +2800,7 @@ input.param-value {
   }
 }
 
-/* No room for a name between six tabs and the mute groups. The light stays. */
+/* No room for a name between seven tabs and the mute groups. The light stays. */
 @media (720px <= width < 980px) {
   .mixer-status-name {
     display: none;
@@ -2625,6 +2840,19 @@ input.param-value {
   }
   .theme-icon {
     display: block;
+  }
+}
+
+@media (720px <= width < 860px) {
+  .topbar .segment,
+  .topbar .toggle {
+    font-size: var(--size-small);
+  }
+  .topbar .toggle {
+    padding: 0 7px;
+  }
+  .segments-main .segment {
+    padding: 0 5px;
   }
 }
 

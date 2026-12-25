@@ -26,6 +26,7 @@ export class MixerStore {
   private values = new Map<string, Value>();
   private listeners = new Map<string, Set<Listener>>();
   private statusListeners = new Set<Listener>();
+  private watchers = new Set<{ pattern: RegExp; listener: Listener }>();
   private meterListeners = new Map<number, Set<MeterListener>>();
   private outgoing = new Map<string, Value>();
   private flushScheduled = false;
@@ -50,6 +51,13 @@ export class MixerStore {
       set.delete(listener);
       if (!set.size) this.listeners.delete(address);
     };
+  }
+
+  /** Tells of every change to an address like this. For what depends on many: controls subscribe to one. */
+  watch(pattern: RegExp, listener: Listener): () => void {
+    const watcher = { pattern, listener };
+    this.watchers.add(watcher);
+    return () => void this.watchers.delete(watcher);
   }
 
   subscribeStatus = (listener: Listener) => {
@@ -130,7 +138,17 @@ export class MixerStore {
     this.listeners.forEach((set) => set.forEach((listener) => listener()));
   }
 
-  setSending(sending: number | undefined) {
+  /** Runs something that sends many values at once, which cannot be undone step by step. */
+  async whileSending<T>(send: () => Promise<T>): Promise<T> {
+    this.setSending(0);
+    try {
+      return await send();
+    } finally {
+      this.setSending(undefined);
+    }
+  }
+
+  private setSending(sending: number | undefined) {
     this.history.clear();
     this.update({ sending });
   }
@@ -140,6 +158,7 @@ export class MixerStore {
     this.values.set(address, value);
     if (/^\/fx\/\d\/type$/.test(address)) this.forgetSettings(address.replace("type", "par/"));
     this.listeners.get(address)?.forEach((listener) => listener());
+    for (const { pattern, listener } of this.watchers) if (pattern.test(address)) listener();
   }
 
   /** Another effect has other settings. Showing the old ones there would be a guess. */
@@ -213,7 +232,8 @@ export class MixerStore {
         this.update({ sync: event.total ? event.done / event.total : 1 });
         break;
       case "sending":
-        this.setSending(event.total ? event.done / event.total : 1);
+        // The last one can arrive after the answer that it is over.
+        if (this.status.sending !== undefined) this.setSending(event.total ? event.done / event.total : 1);
         break;
       case "link":
         if (event.link === "lost") {
@@ -266,6 +286,9 @@ export function useStatus(): Status {
   const store = useDesk();
   return useSyncExternalStore(store.subscribeStatus, () => store.status);
 }
+
+/** Whether many values are on their way, so that saving now would keep half of them. */
+export const useSending = () => useStatus().sending !== undefined;
 
 /** False until the mixer has reported this value, so nothing acts on a guess. */
 export function useKnown(address: string): boolean {

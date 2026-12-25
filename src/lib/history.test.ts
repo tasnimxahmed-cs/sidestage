@@ -136,7 +136,7 @@ test("nothing old comes back after a snapshot, a file or a dropout", async () =>
   const cases: (() => unknown)[] = [
     () => store.trigger("/-snap/load", 4),
     () => report(["/-snap/index", 5]),
-    () => emit({ type: "sending", done: 0, total: 10 }),
+    () => store.whileSending(async () => {}),
     () => emit({ type: "link", link: "lost" }),
   ];
   for (const event of cases) {

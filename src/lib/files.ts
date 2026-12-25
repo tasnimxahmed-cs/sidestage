@@ -17,7 +17,6 @@ export interface FileState {
   /** Changes with every file that is opened. */
   id: number;
   info?: FileInfo;
-  sending: boolean;
   choice: Choice;
   /** How the last sending of this file ended. */
   report?: SendReport;
@@ -26,7 +25,7 @@ export interface FileState {
 /** The open file, and a desk of its own that the normal views can edit. */
 export class FileDesk {
   readonly desk: MixerStore;
-  state: FileState = { id: 0, sending: false, choice: FRESH };
+  state: FileState = { id: 0, choice: FRESH };
   private listeners = new Set<() => void>();
 
   constructor(private readonly files: FileAccess) {
@@ -122,13 +121,8 @@ export class FileDesk {
   }
 
   async send(channel: number, addresses: string[]) {
-    mixer().setSending(0);
-    this.update({ sending: true, report: undefined });
-    try {
-      this.update({ report: await this.files.send(channel, addresses) });
-    } finally {
-      this.update({ sending: false });
-    }
+    this.update({ report: undefined });
+    this.update({ report: await mixer().whileSending(() => this.files.send(channel, addresses)) });
   }
 
   stop() {

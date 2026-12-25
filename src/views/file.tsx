@@ -1,28 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { PARTS, GROUPS, describe, grouped, isUrgent, readable, stripOf, warningText, type ChangeGroup, type EffectIn } from "../lib/describe";
+import { useEffect, useMemo, useState } from "react";
+import { PARTS, GROUPS, describe, grouped, plural, readable, stripOf, type ChangeGroup, type EffectIn } from "../lib/describe";
 import { EFFECTS } from "../lib/effects";
 import { usePaSolo } from "../lib/pa-solo";
 import { fileDesk, useFile } from "../lib/files";
-import { mixer, useStatus, useText } from "../lib/store";
+import { mixer, useSending, useStatus, useText } from "../lib/store";
 import { channels, nameOf, type Strip } from "../lib/strips";
-import type { Change, FileInfo, Part, SendReport, Warning } from "../lib/types";
+import type { Change, FileInfo, Part, Warning } from "../lib/types";
 import { Confirm, useEditable, useStripName } from "../ui/controls";
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-/** Runs something that can fail and keeps what went wrong for the screen. */
-function useAttempt() {
-  const [problem, setProblem] = useState<string>();
-  const attempt = useCallback(async (act: () => Promise<unknown>) => {
-    setProblem(undefined);
-    try {
-      await act();
-    } catch (error) {
-      setProblem(String(error));
-    }
-  }, []);
-  return { problem, attempt };
-}
+import { Report, Warnings, useAttempt } from "../ui/report";
 
 function ChannelOption({ strip, n }: { strip: Strip; n: number }) {
   const name = useText(nameOf(strip));
@@ -173,47 +158,6 @@ function Group({ group, left, onTick, off, incoming }: {
   );
 }
 
-function Warnings({ warnings, names }: { warnings: Warning[]; names: ReadonlyMap<string, string> }) {
-  const store = mixer();
-  const name = (channel: number) => {
-    const address = nameOf(channels[channel - 1]!);
-    return names.get(address) ?? String(store.get(address) ?? "");
-  };
-  const sorted = [...warnings].sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)));
-  return (
-    <div className="file-warnings" role="alert">
-      <strong>{plural(warnings.length, "warning")}. This could be loud.</strong>
-      <ul>
-        {sorted.map((warning, i) => (
-          <li key={i}>{warningText(warning, name)}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function Report({ report }: { report: SendReport }) {
-  const { end, confirmed, total, failed } = report;
-  const text = {
-    finished: failed.length
-      ? `Sent ${confirmed} of ${total}. The mixer did not accept the rest.`
-      : `Sent. The mixer confirmed all ${total}.`,
-    notSafe: "Stopped to be safe. Something had to be muted or turned down first, and the mixer did not confirm it. Nothing was turned up.",
-    stopped: `Stopped after ${confirmed} of ${total}. The rest was not sent.`,
-    lost: `The connection dropped after ${confirmed} of ${total}. The rest will not be sent later. Compare again once the mixer is back.`,
-  }[end];
-  const names = failed.slice(0, 6).map((address) => {
-    const { group, label } = describe(address);
-    return `${stripOf(group)?.fallback ?? GROUPS[group]}: ${label}`;
-  });
-  return (
-    <p className={end === "finished" && !failed.length ? "file-report" : "file-report problem"} role="status">
-      {text}
-      {names.length > 0 && ` Not confirmed: ${names.join(", ")}${failed.length > 6 ? ` and ${failed.length - 6} more` : ""}.`}
-    </p>
-  );
-}
-
 function notesFor(info: FileInfo) {
   const notes = info.unreadEffects.map(
     ([slot, name]) => `FX ${slot} (${name}) has a setting that could not be read. It is kept in the file but not sent.`,
@@ -233,7 +177,8 @@ const flipped = <T,>(set: ReadonlySet<T>, item: T): ReadonlySet<T> => {
 };
 
 function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
-  const { sending, report, choice } = useFile();
+  const { report, choice } = useFile();
+  const sending = useSending();
   const { channel, leftParts: left, leftGroups } = choice;
   const status = useStatus();
   const editable = useEditable();

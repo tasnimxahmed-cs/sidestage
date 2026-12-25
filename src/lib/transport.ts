@@ -26,6 +26,16 @@ const desktop: Transport = {
     send: (channel, addresses) => invoke("send_file", { channel, addresses }),
     stop: () => invoke("stop_sending"),
   },
+  strips: {
+    read: () => invoke("strips"),
+    edit: (edit) => invoke("edit_strips", { edit }),
+    save: ({ channel, place }, onlyThisMic) => invoke("save_strip", { channel, place, onlyThisMic }),
+    check: (loads) => invoke("check_strips", { loads }),
+    load: (loads, seen) => invoke("load_strips", { loads, seen }),
+    export: () => invoke("export_strips"),
+    import: async () => (await invoke<{ name: string; people: number; strips: number } | null>("import_strips")) ?? undefined,
+    takeImport: () => invoke("take_import"),
+  },
 };
 
 /** The browser version exists for design work. It is left out of the real app. */

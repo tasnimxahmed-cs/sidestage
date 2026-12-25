@@ -29,6 +29,7 @@ export interface Transport {
   unmuteOnClose?(addresses: string[]): Promise<void>;
   set(address: string, value: Value): Promise<void>;
   files: FileAccess;
+  strips: StripAccess;
 }
 
 export interface FileInfo {
@@ -87,4 +88,103 @@ export interface FileAccess {
   check(channel: number, addresses: string[]): Promise<Warning[]>;
   send(channel: number, addresses: string[]): Promise<SendReport>;
   stop(): Promise<void>;
+}
+
+/** One person, doing one thing, into one microphone. A part that is empty has not been chosen. */
+export interface Place {
+  person: string;
+  role: string;
+  mic: string;
+}
+
+/** When a strip was saved, in seconds since 1970, and its earlier versions, oldest first. */
+export interface SavedStrip {
+  saved: number;
+  earlier: number[];
+}
+
+export interface Role {
+  name: string;
+  /** For every microphone that has none of its own. */
+  strip: SavedStrip | null;
+  /** Strips that only one microphone uses. */
+  own: [string, SavedStrip][];
+  gains: { mic: string; db: number; saved: number }[];
+}
+
+export interface Person {
+  name: string;
+  roles: Role[];
+}
+
+/** The library of strips. Mirrors `Overview` in src-tauri/src/strips.rs, as do the types below. */
+export interface Roster {
+  mics: string[];
+  people: Person[];
+  /** What each of the 16 channels is for. */
+  lineup: Place[];
+}
+
+export type RosterEntry =
+  | { kind: "mic"; mic: string }
+  | { kind: "person"; person: string }
+  | { kind: "role"; person: string; role: string };
+
+export type RosterEdit =
+  | { type: "addMic" | "addPerson"; name: string }
+  | { type: "addRole"; person: string; name: string }
+  | { type: "rename"; entry: RosterEntry; name: string }
+  | { type: "remove"; entry: RosterEntry }
+  | { type: "setGain"; place: Place; db: number | null }
+  | { type: "restore"; place: Place; version: number }
+  | { type: "assign"; channel: number; place: Place };
+
+/** A strip to load, and the channel it goes to. */
+export interface Load {
+  channel: number;
+  place: Place;
+}
+
+export interface GainCheck {
+  input: number;
+  now: number | null;
+  /** What it would be set to. */
+  target: number;
+  /** When it was saved. Null if there is no gain for this microphone. */
+  saved: number | null;
+  /** The role and gain that the same person used on the same microphone. */
+  elsewhere: [string, number] | null;
+}
+
+export interface ChannelCheck {
+  channel: number;
+  /** False if there is no strip to load. */
+  found: boolean;
+  changes: Change[];
+  /** Null if the channel listens to USB or a line input: its level is then left alone. */
+  gain: GainCheck | null;
+  /** Whether what is on the channel now is saved, so that loading loses nothing. */
+  kept: boolean;
+}
+
+export interface StripCheck {
+  channels: ChannelCheck[];
+  warnings: Warning[];
+  /** Given back when loading, to show that these are the warnings that were seen. */
+  seen: string;
+}
+
+export interface StripAccess {
+  read(): Promise<Roster>;
+  edit(edit: RosterEdit): Promise<Roster>;
+  /** Keeps what is on a channel now. */
+  save(load: Load, onlyThisMic: boolean): Promise<Roster>;
+  check(loads: Load[]): Promise<StripCheck>;
+  load(loads: Load[], seen: string): Promise<SendReport>;
+  /** False if the dialog was cancelled. */
+  export(): Promise<boolean>;
+  /** Reads a file and keeps it aside. Undefined if the dialog was cancelled. */
+  import(): Promise<{ name: string; people: number; strips: number } | undefined>;
+  /** Puts what was read in place of the library. */
+  takeImport(): Promise<Roster>;
 }

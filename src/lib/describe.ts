@@ -6,6 +6,8 @@ import type { Change, Part, Warning } from "./types";
 
 /** Turns the mixer's addresses and a file's spelling into words. */
 
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
 export const PARTS: { id: Part; label: string }[] = [
   { id: "names", label: "Names and Colors" },
   { id: "gain", label: "Preamp Gain" },
@@ -241,7 +243,7 @@ export function grouped(changes: Change[]): ChangeGroup[] {
     .map(([id, list]) => ({ id, changes: list }));
 }
 
-const db = (value: number) => `${value > 0 ? "+" : ""}${Number(value.toFixed(1))} dB`;
+export const db = (value: number) => `${value > 0 ? "+" : ""}${Number(value.toFixed(1))} dB`;
 
 /** `name` gives a channel's name, or nothing if it has none. */
 export function warningText(warning: Warning, name: (channel: number) => string): string {

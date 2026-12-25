@@ -1,4 +1,5 @@
 import { demoFiles } from "./demo-files";
+import { demoStrips } from "./demo-strips";
 import openingState from "./demo-state.json";
 import { initialSettings } from "./effects";
 import { faderToDb } from "./scale";
@@ -123,6 +124,14 @@ export function browserDemo(): Transport {
     files: demoFiles(params, (done, total) => {
       emit({ type: "sending", done, total });
       emit({ type: "params", values: [...params] });
+    }),
+    strips: demoStrips(params, async (values) => {
+      for (const done of [0.25, 0.5, 0.75]) {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        emit({ type: "sending", done, total: 1 });
+      }
+      change(values);
+      return { end: "finished", confirmed: values.length, total: values.length, failed: [] };
     }),
   };
 }

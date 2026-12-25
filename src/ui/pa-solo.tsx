@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { useFile } from "../lib/files";
 import { paSolo, usePaSolo, useSoloedInputs } from "../lib/pa-solo";
-import { mixer, useStatus } from "../lib/store";
+import { mixer, useSending, useStatus } from "../lib/store";
 import { nameOf, type Strip } from "../lib/strips";
 import { Confirm, useEditable } from "./controls";
 
@@ -18,7 +17,7 @@ export function PaSoloButton() {
   const { sync } = useStatus();
   const editable = useEditable();
   const soloed = useSoloedInputs();
-  const { sending } = useFile();
+  const sending = useSending();
   const [asking, setAsking] = useState(false);
   // After the fader, so that the headphones match what the room hears.
   const [point, setPoint] = useState(1);
