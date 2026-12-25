@@ -4,6 +4,7 @@ import { recall, remember } from "./lib/prefs";
 import { mixer, useAnyOn, useStatus } from "./lib/store";
 import { allStrips, channels, type Strip } from "./lib/strips";
 import { Confirm, Toggle, useEditable } from "./ui/controls";
+import { Guard } from "./ui/guard";
 import { ChannelView } from "./views/channel";
 import { ConnectView } from "./views/connect";
 import { EditView } from "./views/edit";
@@ -117,29 +118,31 @@ export function App() {
         </div>
       )}
       <main className="view" data-lost={lost}>
-        {view === "mixer" && (
-          <MixerView
-            place={place}
-            onPlace={setPlace}
-            onOpen={(opened) => {
-              setStrip(opened);
-              setView("channel");
-            }}
-          />
-        )}
-        {view === "channel" && (
-          <ChannelView
-            strip={strip}
-            onPick={setStrip}
-            onFx={(opened) => {
-              setSlot(opened);
-              setView("fx");
-            }}
-          />
-        )}
-        {view === "fx" && <FxView slot={slot} onPick={setSlot} />}
-        {view === "snapshots" && <SnapshotsView />}
-        {view === "file" && <FileView onEdit={() => setEditing(true)} />}
+        <Guard key={view} what={`The ${VIEWS.find((v) => v.id === view)!.label} View`} hint="The other tabs still work.">
+          {view === "mixer" && (
+            <MixerView
+              place={place}
+              onPlace={setPlace}
+              onOpen={(opened) => {
+                setStrip(opened);
+                setView("channel");
+              }}
+            />
+          )}
+          {view === "channel" && (
+            <ChannelView
+              strip={strip}
+              onPick={setStrip}
+              onFx={(opened) => {
+                setSlot(opened);
+                setView("fx");
+              }}
+            />
+          )}
+          {view === "fx" && <FxView slot={slot} onPick={setSlot} />}
+          {view === "snapshots" && <SnapshotsView />}
+          {view === "file" && <FileView onEdit={() => setEditing(true)} />}
+        </Guard>
       </main>
       {leaving && (
         <Confirm

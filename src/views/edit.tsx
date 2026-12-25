@@ -3,6 +3,7 @@ import { fileDesk, useFile } from "../lib/files";
 import { DeskContext } from "../lib/store";
 import { channels, type Strip } from "../lib/strips";
 import { Toggle } from "../ui/controls";
+import { Guard } from "../ui/guard";
 import { ChannelView } from "./channel";
 import { FxView } from "./fx";
 import { MixerView, START_PLACE } from "./mixer";
@@ -83,29 +84,31 @@ export function EditView({ onDone, lost }: { onDone(): void; lost: boolean }) {
           </p>
         )}
         <main className="view">
-          {!scene ? (
-            <ChannelView strip={channels[0]!} />
-          ) : view === "channel" ? (
-            <ChannelView
-              strip={strip}
-              onPick={setStrip}
-              onFx={(opened) => {
-                setSlot(opened);
-                setView("fx");
-              }}
-            />
-          ) : view === "fx" ? (
-            <FxView slot={slot} onPick={setSlot} />
-          ) : (
-            <MixerView
-              place={place}
-              onPlace={setPlace}
-              onOpen={(opened) => {
-                setStrip(opened);
-                setView("channel");
-              }}
-            />
-          )}
+          <Guard key={view} what="This View" hint="Your file is still open, and Save still works.">
+            {!scene ? (
+              <ChannelView strip={channels[0]!} />
+            ) : view === "channel" ? (
+              <ChannelView
+                strip={strip}
+                onPick={setStrip}
+                onFx={(opened) => {
+                  setSlot(opened);
+                  setView("fx");
+                }}
+              />
+            ) : view === "fx" ? (
+              <FxView slot={slot} onPick={setSlot} />
+            ) : (
+              <MixerView
+                place={place}
+                onPlace={setPlace}
+                onOpen={(opened) => {
+                  setStrip(opened);
+                  setView("channel");
+                }}
+              />
+            )}
+          </Guard>
         </main>
       </div>
     </DeskContext>

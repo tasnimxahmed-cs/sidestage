@@ -5,6 +5,7 @@ import { App } from "./app";
 import { initFiles } from "./lib/files";
 import { initStore } from "./lib/store";
 import { loadTransport } from "./lib/transport";
+import { Guard } from "./ui/guard";
 import "./styles/tokens.css";
 import "./styles/app.css";
 
@@ -16,6 +17,8 @@ if (import.meta.env.MODE === "preview") await store.connect("demo");
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <Guard what="Sidestage" action={{ label: "Start Again", run: () => window.location.reload() }}>
+      <App />
+    </Guard>
   </StrictMode>,
 );
