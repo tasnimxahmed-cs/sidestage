@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-strip"
+description = "Enables the save_strip command without any pre-configured scope."
+commands.allow = ["save_strip"]
+
+[[permission]]
+identifier = "deny-save-strip"
+description = "Denies the save_strip command without any pre-configured scope."
+commands.deny = ["save_strip"]

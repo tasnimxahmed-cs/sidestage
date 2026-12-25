@@ -3,6 +3,8 @@
 
 mod file_commands;
 mod files;
+mod strip_commands;
+mod strips;
 
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -19,6 +21,7 @@ use xr18_core::session::{Event, Session, SessionError};
 use xr18_sim::Sim;
 
 use files::{FileProblem, OpenFile};
+use strips::StripProblem;
 
 #[derive(Debug, thiserror::Error)]
 enum AppError {
@@ -38,6 +41,10 @@ enum AppError {
     Session(SessionError),
     #[error("{0}")]
     File(#[from] FileProblem),
+    #[error("{0}")]
+    Strips(#[from] StripProblem),
+    #[error("This computer has no folder for the app's data, so strips cannot be kept.")]
+    NoDataFolder,
 }
 
 impl From<SessionError> for AppError {
@@ -70,6 +77,10 @@ struct App {
     file: Mutex<Option<OpenFile>>,
     /// Muted only for as long as this app runs.
     unmute: Mutex<Vec<String>>,
+    /// Held while the library of strips is read or saved.
+    library: Mutex<()>,
+    /// Strips read from a file, until someone says that they may replace the library.
+    import: Mutex<Option<roster::Roster>>,
 }
 
 impl App {
@@ -83,6 +94,14 @@ impl App {
 
     fn unmute(&self) -> MutexGuard<'_, Vec<String>> {
         self.unmute.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn library(&self) -> MutexGuard<'_, ()> {
+        self.library.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn import(&self) -> MutexGuard<'_, Option<roster::Roster>> {
+        self.import.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn disconnect(&self) {
@@ -212,6 +231,14 @@ pub fn run() -> tauri::Result<()> {
             file_commands::check_file,
             file_commands::send_file,
             file_commands::stop_sending,
+            strip_commands::strips,
+            strip_commands::edit_strips,
+            strip_commands::save_strip,
+            strip_commands::check_strips,
+            strip_commands::load_strips,
+            strip_commands::export_strips,
+            strip_commands::import_strips,
+            strip_commands::take_import,
         ])
         .run(tauri::generate_context!())
 }

@@ -127,6 +127,25 @@ pub fn changes(
     changes
 }
 
+/// An input's gain as a change, or `None` if it is there already. No file of one channel holds a gain,
+/// because it belongs to the input and not to the channel.
+pub fn gain_change(input: usize, db: f64, read: impl Fn(&str) -> Option<Value>) -> Option<Change> {
+    let address = format!("/headamp/{input:02}/gain");
+    let format = layout::scene().format(&address)?;
+    let after = format.parse(&format!("{db:+.1}"))?;
+    let after_text = format.write(&after)?;
+    let before = read(&address);
+    let before_text = before.as_ref().and_then(|value| format.write(value));
+    (before_text.as_ref() != Some(&after_text)).then(|| Change {
+        address,
+        part: Part::Gain,
+        before: before.filter(|_| before_text.is_some()),
+        after,
+        before_text: before_text.map(|text| text.trim_start().to_owned()),
+        after_text: after_text.trim_start().to_owned(),
+    })
+}
+
 /// Checks the changes that are about to be sent.
 pub fn warnings(changes: &[Change], read: impl Fn(&str) -> Option<Value>) -> Vec<Warning> {
     let after = |address: &str| {
@@ -248,7 +267,7 @@ fn step(change: &Change) -> usize {
 }
 
 /// A gain in dB, rounded to the mixer's steps.
-fn decibels(address: &str, value: Option<Value>) -> Option<f64> {
+pub fn decibels(address: &str, value: Option<Value>) -> Option<f64> {
     layout::scene().format(address)?.unit(&value?)
 }
 

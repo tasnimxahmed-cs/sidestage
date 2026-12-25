@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-export-strips"
+description = "Enables the export_strips command without any pre-configured scope."
+commands.allow = ["export_strips"]
+
+[[permission]]
+identifier = "deny-export-strips"
+description = "Denies the export_strips command without any pre-configured scope."
+commands.deny = ["export_strips"]

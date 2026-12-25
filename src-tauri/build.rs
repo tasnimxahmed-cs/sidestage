@@ -17,6 +17,14 @@ fn main() {
         "check_file",
         "send_file",
         "stop_sending",
+        "strips",
+        "edit_strips",
+        "save_strip",
+        "check_strips",
+        "load_strips",
+        "export_strips",
+        "import_strips",
+        "take_import",
     ];
     let manifest = tauri_build::AppManifest::new().commands(commands);
     if let Err(error) =

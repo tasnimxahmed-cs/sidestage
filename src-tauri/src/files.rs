@@ -163,14 +163,7 @@ impl OpenFile {
     }
 
     pub fn compare(&self, channel: u8, state: &MixerState) -> Result<Vec<Difference>, FileProblem> {
-        let changes = self.changes(channel, state)?;
-        let differences = changes.into_iter().map(|change| Difference {
-            address: change.address,
-            part: change.part,
-            before: change.before_text,
-            after: change.after_text,
-        });
-        Ok(differences.collect())
+        Ok(self.changes(channel, state)?.into_iter().map(Difference::from).collect())
     }
 
     /// What to warn about if only these addresses are sent. Remembers the answer:
@@ -198,11 +191,7 @@ impl OpenFile {
         if warnings != self.warned {
             return Err(FileProblem::WarningsChanged);
         }
-        let stages = compare::stages(changes).into_iter().map(|stage| Stage {
-            must_arrive: stage.must_arrive,
-            values: stage.changes.into_iter().map(|c| (c.address, to_mixer(c.after))).collect(),
-        });
-        Ok(stages.collect())
+        Ok(to_stages(changes))
     }
 
     /// Saves to where it came from.
@@ -235,24 +224,10 @@ impl OpenFile {
         self.write(full)
     }
 
-    /// Writes beside the target first and then swaps, so a full disk or a pulled
-    /// drive never leaves half a scene behind.
     fn write(&mut self, path: PathBuf) -> Result<(), FileProblem> {
         let bytes = self.document.to_bytes();
         let name = name_of(&path);
-        let temporary = path.with_file_name(format!(".{name}.sidestage-tmp"));
-        let write = || -> io::Result<()> {
-            let mut file = File::create(&temporary)?;
-            file.write_all(&bytes)?;
-            file.sync_all()?;
-            drop(file);
-            fs::rename(&temporary, &path)
-        };
-        if let Err(error) = write() {
-            // Best effort. The error that matters is already in hand.
-            let _ = fs::remove_file(&temporary);
-            return Err(FileProblem::Unwritable(name, error));
-        }
+        replace_file(&path, &bytes).map_err(|e| FileProblem::Unwritable(name.clone(), e))?;
         (self.path, self.name, self.on_disk) = (Some(path), name, bytes);
         Ok(())
     }
@@ -292,7 +267,44 @@ impl OpenFile {
     }
 }
 
-fn channel_base(channel: u8) -> Result<String, FileProblem> {
+/// Writes beside the target first and then swaps, so a full disk or a pulled
+/// drive never leaves half a file behind.
+pub fn replace_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let temporary = path.with_file_name(format!(".{}.sidestage-tmp", name_of(path)));
+    let write = || -> io::Result<()> {
+        let mut file = File::create(&temporary)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temporary, path)
+    };
+    write().inspect_err(|_| {
+        // Best effort. The error that matters is already in hand.
+        let _ = fs::remove_file(&temporary);
+    })
+}
+
+/// Stages as the connection takes them.
+pub fn to_stages(changes: Vec<Change>) -> Vec<Stage> {
+    let stages = compare::stages(changes).into_iter().map(|stage| Stage {
+        must_arrive: stage.must_arrive,
+        values: stage.changes.into_iter().map(|c| (c.address, to_mixer(c.after))).collect(),
+    });
+    stages.collect()
+}
+
+impl From<Change> for Difference {
+    fn from(change: Change) -> Self {
+        Self {
+            address: change.address,
+            part: change.part,
+            before: change.before_text,
+            after: change.after_text,
+        }
+    }
+}
+
+pub fn channel_base(channel: u8) -> Result<String, FileProblem> {
     if (1..=16).contains(&channel) {
         Ok(format!("/ch/{channel:02}"))
     } else {
@@ -300,17 +312,17 @@ fn channel_base(channel: u8) -> Result<String, FileProblem> {
     }
 }
 
-fn read_limited(path: &Path) -> io::Result<Vec<u8>> {
+pub fn read_limited(path: &Path) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     File::open(path)?.take(READ_LIMIT).read_to_end(&mut bytes)?;
     Ok(bytes)
 }
 
-fn name_of(path: &Path) -> String {
+pub fn name_of(path: &Path) -> String {
     path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-fn mixer_value(state: &MixerState, address: &str) -> Option<Value> {
+pub fn mixer_value(state: &MixerState, address: &str) -> Option<Value> {
     state.values.get(address).cloned().map(from_mixer)
 }
 

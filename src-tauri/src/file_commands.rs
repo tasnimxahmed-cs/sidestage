@@ -21,7 +21,7 @@ use crate::{App, AppError};
 const STATE_PATIENCE: Duration = Duration::from_secs(12);
 
 /// Waits until the mixer has been read completely.
-async fn complete_state(session: &Session) -> Result<MixerState, AppError> {
+pub async fn complete_state(session: &Session) -> Result<MixerState, AppError> {
     let wait = async {
         loop {
             let state = session.state().await?;
@@ -35,7 +35,7 @@ async fn complete_state(session: &Session) -> Result<MixerState, AppError> {
 }
 
 impl App {
-    fn session(&self) -> Result<Arc<Session>, AppError> {
+    pub fn session(&self) -> Result<Arc<Session>, AppError> {
         let active = self.active();
         let active = active.as_ref().ok_or(AppError::NotConnected)?;
         Ok(Arc::clone(&active.session))
@@ -121,7 +121,7 @@ async fn save(app: &App, window: &WebviewWindow, ask: bool) -> Result<Option<Fil
     app.with_file(|file| file.save_as(path).map(|()| Some(file.info())))
 }
 
-async fn chosen(
+pub async fn chosen(
     answer: oneshot::Receiver<Option<tauri_plugin_dialog::FilePath>>,
 ) -> Option<PathBuf> {
     answer.await.ok().flatten().and_then(|path| path.into_path().ok())

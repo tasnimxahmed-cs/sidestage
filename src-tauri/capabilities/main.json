@@ -19,6 +19,14 @@
     "allow-compare-file",
     "allow-check-file",
     "allow-send-file",
-    "allow-stop-sending"
+    "allow-stop-sending",
+    "allow-strips",
+    "allow-edit-strips",
+    "allow-save-strip",
+    "allow-check-strips",
+    "allow-load-strips",
+    "allow-export-strips",
+    "allow-import-strips",
+    "allow-take-import"
   ]
 }
