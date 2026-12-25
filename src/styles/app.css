@@ -84,6 +84,8 @@ h2 {
 
 .topbar-start {
   display: flex;
+  align-items: center;
+  gap: 12px;
   min-width: 0;
   flex: 1 1 0;
 }
@@ -114,6 +116,61 @@ h2 {
 
 .mixer-status[data-lost="true"] .status-light {
   background: var(--signal-hot);
+}
+
+.undo {
+  position: relative;
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+
+.undo .toggle {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  padding: 0;
+}
+
+.undo svg {
+  width: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.theme-icon {
+  display: none;
+  width: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+.theme-icon path {
+  fill: currentColor;
+}
+
+/* Over the row below, and never over a fader or a mute. It takes no clicks. */
+.undo-note {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 8px);
+  left: 0;
+  width: max-content;
+  max-width: 420px;
+  padding: 7px 13px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-medium);
+  background: var(--raised);
+  font-size: var(--size-small);
+  pointer-events: none;
+}
+
+.undo-note[data-shown="false"] {
+  display: none;
 }
 
 .topbar-end {
@@ -358,7 +415,7 @@ h2 {
 }
 
 .segments-main .segment {
-  padding: 0 20px;
+  padding: 0 16px;
 }
 
 .toggle {
@@ -2529,18 +2586,45 @@ input.param-value {
 }
 
 /* No room for a name between six tabs and the mute groups. The light stays. */
-@media (720px <= width < 900px) {
+@media (720px <= width < 980px) {
   .mixer-status-name {
     display: none;
   }
   .topbar {
     gap: 8px;
+    padding-inline: 10px;
+  }
+  .topbar-start {
+    gap: 8px;
+  }
+  .undo {
+    gap: 2px;
+  }
+  .edit-name {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    font-size: var(--size-small);
+    line-height: 1.25;
+  }
+  .topbar-end {
+    gap: 4px;
   }
   .topbar .toggle {
     padding: 0 8px;
   }
   .segments-main .segment {
-    padding: 0 7px;
+    padding: 0 6px;
+  }
+  .undo .toggle {
+    width: 28px;
+    padding: 0;
+  }
+  .theme-word {
+    display: none;
+  }
+  .theme-icon {
+    display: block;
   }
 }
 

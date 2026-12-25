@@ -6,6 +6,7 @@ import { mixer, useAnyOn, useStatus } from "./lib/store";
 import { allStrips, channels, type Strip } from "./lib/strips";
 import { Confirm, Toggle, useEditable } from "./ui/controls";
 import { Guard } from "./ui/guard";
+import { UndoButtons } from "./ui/undo";
 import { PaSoloBar, PaSoloButton } from "./ui/pa-solo";
 import { ChannelView } from "./views/channel";
 import { ConnectView } from "./views/connect";
@@ -99,6 +100,7 @@ export function App() {
             <span className="status-light" />
             <span className="mixer-status-name">{name}</span>
           </button>
+          <UndoButtons />
         </div>
         <nav className="segments segments-main" aria-label="Views">
           {VIEWS.map((v) => (
@@ -123,9 +125,15 @@ export function App() {
             Clear Solo
           </button>
           <PaSoloButton />
-          <button className="toggle" onClick={flip}>
-            {theme === "dark" ? "Light" : "Dark"}
-            <span className="toggle-extra"> Theme</span>
+          <button className="toggle" onClick={flip} aria-label={theme === "dark" ? "Light Theme" : "Dark Theme"} title={theme === "dark" ? "Light Theme" : "Dark Theme"}>
+            <span className="theme-word">
+              {theme === "dark" ? "Light" : "Dark"}
+              <span className="toggle-extra"> Theme</span>
+            </span>
+            <svg className="theme-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="8" cy="8" r="6" />
+              <path d="M8 2a6 6 0 0 1 0 12Z" />
+            </svg>
           </button>
         </div>
         {!lost && status.sync < 1 && (

@@ -380,7 +380,7 @@ export function EffectChooser({ slot, current, onClose }: { slot: number; curren
       </div>
       <p className="quiet">
         {current
-          ? `This replaces ${current.name}. Its settings are lost, and the change is heard at once.`
+          ? `This replaces ${current.name}. The change is heard at once. Undo brings it back with its settings.`
           : "The change is heard at once."}
       </p>
     </Confirm>

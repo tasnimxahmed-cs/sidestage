@@ -5,6 +5,7 @@ import { channels, type Strip } from "../lib/strips";
 import { Toggle } from "../ui/controls";
 import { Guard } from "../ui/guard";
 import { PaSoloBar } from "../ui/pa-solo";
+import { UndoButtons } from "../ui/undo";
 import { ChannelView } from "./channel";
 import { FxView } from "./fx";
 import { MixerView, START_PLACE } from "./mixer";
@@ -48,6 +49,7 @@ export function EditView({ onDone, connected, lost }: { onDone(): void; connecte
             <strong title={info.name}>{info.name}</strong>
             <span className="quiet">{info.changed ? "Not Saved" : "Saved"}</span>
           </div>
+          <UndoButtons />
           {scene && (
             <nav className="segments segments-main" aria-label="Views">
               {VIEWS.map((v) => (
