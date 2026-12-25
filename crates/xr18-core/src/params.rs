@@ -8,6 +8,8 @@ use std::sync::OnceLock;
 
 use thiserror::Error;
 
+use xr18_effects::Position;
+
 use crate::osc::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,6 +104,30 @@ impl Registry {
     }
 }
 
+/// The slot (`/fx/1`) and place, counted from 0, of an effect setting's address.
+pub fn effect_setting(address: &str) -> Option<(&str, usize)> {
+    let (slot, setting) = address.split_once("/par/")?;
+    Some((slot, setting.parse::<usize>().ok()?.checked_sub(1)?))
+}
+
+/// Gives a value the type its address expects. Only effect settings change here: what
+/// one is depends on the effect in its slot, which `read` looks up. `None` if that
+/// effect is not known, or cannot have this value.
+pub fn fit(address: &str, value: Value, read: impl Fn(&str) -> Option<Value>) -> Option<Value> {
+    let Some((slot, place)) = effect_setting(address) else { return Some(value) };
+    let Some(Value::Int(kind)) = read(&format!("{slot}/type")) else { return None };
+    let setting = xr18_effects::effect(kind)?.setting(place)?;
+    let number = match value {
+        Value::Float(v) => f64::from(v),
+        Value::Int(v) => f64::from(v),
+        Value::Text(_) => return None,
+    };
+    Some(match setting.fit(number)? {
+        Position::Float(v) => Value::Float(v),
+        Position::Int(v) => Value::Int(v),
+    })
+}
+
 pub fn registry() -> &'static Registry {
     static REGISTRY: OnceLock<Registry> = OnceLock::new();
     REGISTRY.get_or_init(build)
@@ -109,7 +135,7 @@ pub fn registry() -> &'static Registry {
 
 const ON_OFF: Kind = Kind::Int { min: 0, max: 1 };
 const FLOAT: Kind = Kind::Float;
-/// The longest list of choices any effect setting has is 20.
+/// More than the longest list of choices any effect setting has.
 const MAX_EFFECT_CHOICE: i32 = 19;
 /// The graphic EQ's bands are named after their frequencies.
 const GRAPHIC_BANDS: [&str; 31] = [
@@ -280,7 +306,7 @@ fn build() -> Registry {
     for base in channels.iter().chain(&buses).chain([&main]) {
         let slots = if base == &main { 4 } else { 8 };
         add(Tier::Files, &format!("{base}/dyn/filter"), &filter);
-        add(Tier::Files, &format!("{base}/insert"), &[("on", ON_OFF), ("fxslot", choice(slots))]);
+        add(Tier::Detail, &format!("{base}/insert"), &[("on", ON_OFF), ("fxslot", choice(slots))]);
         if base != &main {
             add(Tier::Files, &format!("{base}/dyn"), &[("keysrc", choice(22))]);
         }
@@ -331,10 +357,10 @@ fn build() -> Registry {
         }
     }
 
-    // Last of all, in case a mixer does not answer for settings an effect lacks.
     for slot in 1..=4 {
-        add(Tier::Files, &format!("/fx/{slot}"), &[("type", choice(60)), ("insert", ON_OFF)]);
+        add(Tier::Detail, &format!("/fx/{slot}"), &[("type", choice(60)), ("insert", ON_OFF)]);
     }
+    // Last of all, in case a mixer does not answer for settings an effect lacks.
     for slot in 1..=4 {
         for setting in 1..=64 {
             add(
@@ -375,6 +401,18 @@ mod tests {
                 Err(ParamError::Unknown(_))
             ));
         }
+    }
+
+    #[test]
+    fn effect_settings_follow_the_effect_in_their_slot() {
+        // A sub octaver: On is a choice, Dry a number. The interface sends 1 for both.
+        let sub = |address: &str| (address == "/fx/1/type").then_some(Value::Int(57));
+        assert_eq!(fit("/fx/1/par/01", Value::Int(1), sub), Some(Value::Int(1)));
+        assert_eq!(fit("/fx/1/par/03", Value::Int(1), sub), Some(Value::Float(1.0)));
+        assert_eq!(fit("/fx/1/par/01", Value::Float(0.4), sub), None);
+        assert_eq!(fit("/fx/1/par/11", Value::Int(0), sub), None);
+        assert_eq!(fit("/fx/2/par/01", Value::Int(1), sub), None);
+        assert_eq!(fit("/ch/01/mix/on", Value::Int(1), sub), Some(Value::Int(1)));
     }
 
     #[test]

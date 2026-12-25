@@ -1,0 +1,15 @@
+[package]
+name = "xr18-effects"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Every effect of the Behringer XR18 and what its settings mean"
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

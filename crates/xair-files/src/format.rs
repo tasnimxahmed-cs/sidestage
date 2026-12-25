@@ -71,7 +71,8 @@ pub enum Format {
         steps: u16,
         spelling: Spelling,
     },
-    /// One of a list of words. The mixer uses the position in the list.
+    /// One of a list of words. The mixer uses the position in the list. `2POL|OFF`
+    /// stands for two words: both are read, the first is written.
     Choice(&'static [&'static str]),
     /// A whole number the mixer stores as it is.
     Whole {
@@ -102,7 +103,8 @@ impl Format {
                     .then(|| Value::Float((step.round().clamp(0.0, last) / last) as f32))
             }
             Self::Choice(options) => {
-                let index = options.iter().position(|option| *option == text)?;
+                let index =
+                    options.iter().position(|option| option.split('|').any(|w| w == text))?;
                 i32::try_from(index).ok().map(Value::Int)
             }
             Self::Whole { max } => {
@@ -135,10 +137,20 @@ impl Format {
                 if law == Law::Fader && position == 0.0 {
                     return Some("  -oo".into());
                 }
-                Some(spelling.write(law.unit(position)))
+                let unit = law.unit(position);
+                let text = spelling.write(unit);
+                // The mixer writes 1050 Hz as `1k0`, which would be read as the step
+                // below. One more digit keeps what was set.
+                match self.parse(text.trim_start()) {
+                    Some(Value::Float(read)) if (f64::from(read) - position).abs() * last > 0.5 => {
+                        Some(spelling.finer().write(unit))
+                    }
+                    _ => Some(text),
+                }
             }
             (Self::Choice(options), Value::Int(index)) => {
-                options.get(usize::try_from(*index).ok()?).map(|option| (*option).to_owned())
+                let option = options.get(usize::try_from(*index).ok()?)?;
+                option.split('|').next().map(str::to_owned)
             }
             (Self::Whole { max }, Value::Int(value)) => {
                 (0..=max).contains(value).then(|| value.to_string())
@@ -173,6 +185,16 @@ impl Format {
 }
 
 impl Spelling {
+    /// With one more digit, if it has a fixed number of them.
+    fn finer(self) -> Self {
+        match self {
+            Self::Plain { decimals } => Self::Plain { decimals: decimals + 1 },
+            Self::Signed { decimals } => Self::Signed { decimals: decimals + 1 },
+            Self::Hertz { below, above } => Self::Hertz { below, above: above + 1 },
+            other => other,
+        }
+    }
+
     fn write(self, unit: f64) -> String {
         match self {
             Self::Plain { decimals } => fixed(unit, decimals, false),

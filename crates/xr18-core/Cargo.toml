@@ -6,6 +6,7 @@ publish.workspace = true
 description = "Protocol, connection and state for Behringer X AIR mixers"
 
 [dependencies]
+xr18-effects.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

@@ -1,155 +1,65 @@
-//! The mixer's effects.
-//!
-//! Each effect has up to 64 settings, and what they are depends on its type.
-//! Only types seen in real scene files are described here, because the spelling
-//! of the others is not documented. Those are kept in files exactly as they were
-//! read, but their settings cannot be turned into mixer values yet.
+//! How files spell the settings of each effect. What the settings are is in
+//! `xr18-effects`.
 
+use std::sync::OnceLock;
+
+use xr18_effects::{EFFECTS, Position, Setting, Shape};
+
+use crate::Value;
 use crate::format::{Format, Law, Spelling};
-use crate::layout::ON_OFF;
 
-/// Every effect type, in the mixer's order.
-pub const TYPES: &[&str] = &[
-    "HALL", "CHAM", "ROOM", "RPLT", "PLAT", "AMBI", "GATE", "RVRS", "VRM", "VREV", "CRS", "FLNG",
-    "PIT", "PIT2", "CR/R", "FL/R", "D/RV", "D/CR", "D/FL", "MODD", "DLY", "3TAP", "4TAP", "GEQ",
-    "GEQ2", "TEQ", "TEQ2", "PHAS", "ROTA", "WAVD", "LIM", "ENH", "ENH2", "EXC", "EXC2", "AMP",
-    "AMP2", "DRV", "DRV2", "IMG", "PAN", "FILT", "DES", "DES2", "P1A", "P1A2", "PQ5", "PQ52",
-    "FAC", "FAC1M", "FAC2", "LEC", "LEC2", "ULC", "ULC2", "SON", "EDI", "SUB", "DIMC", "CMB",
-    "CMB2",
-];
+/// Every effect type as files call it, in the mixer's order.
+pub const TYPES: &[&str] = &{
+    let mut codes = [""; EFFECTS.len()];
+    let mut i = 0;
+    while i < codes.len() {
+        codes[i] = EFFECTS[i].code;
+        i += 1;
+    }
+    codes
+};
 
-const fn linear(min: f64, max: f64, steps: u16, decimals: usize) -> Format {
-    let spelling = Spelling::Plain { decimals };
-    Format::Number { law: Law::Linear { min, max }, steps, spelling }
+/// How the settings of a type are spelled. `None` if there is no such type.
+pub fn settings(kind: i32) -> Option<&'static [Format]> {
+    static FORMATS: OnceLock<Vec<Vec<Format>>> = OnceLock::new();
+    let all = FORMATS
+        .get_or_init(|| EFFECTS.iter().map(|e| e.settings().map(format).collect()).collect());
+    all.get(usize::try_from(kind).ok()?).map(Vec::as_slice)
 }
 
-const fn log(min: f64, max: f64, steps: u16, decimals: usize) -> Format {
-    let spelling = Spelling::Plain { decimals };
-    Format::Number { law: Law::Log { min, max }, steps, spelling }
+/// The values a type starts with.
+pub fn initial(kind: i32) -> Option<Vec<Value>> {
+    let value = |setting: Setting| match setting.initial() {
+        Position::Float(v) => Value::Float(v),
+        Position::Int(v) => Value::Int(v),
+    };
+    Some(xr18_effects::effect(kind)?.settings().map(value).collect())
 }
 
-const fn hertz(min: f64, max: f64, steps: u16, above: usize) -> Format {
-    let spelling = Spelling::Hertz { below: 0, above };
-    Format::Number { law: Law::Log { min, max }, steps, spelling }
-}
-
-const PERCENT: Format = linear(0.0, 100.0, 51, 0);
-const PERCENT_BY_5: Format = linear(0.0, 100.0, 21, 0);
-const TIME: Format = linear(1.0, 3000.0, 3000, 0);
-const PRE_DELAY: Format = linear(0.0, 200.0, 101, 0);
-const LEVEL: Format = linear(-12.0, 12.0, 49, 1);
-const LOW_CUT: Format = hertz(10.0, 500.0, 51, 1);
-const HIGH_CUT: Format = hertz(200.0, 20_000.0, 51, 1);
-const DAMPING: Format = hertz(1000.0, 20_000.0, 25, 2);
-const FACTOR: Format = Format::Choice(&["1/4", "3/8", "1/2", "2/3", "1", "4/3", "3/2", "2", "3"]);
-const OCTAVE_RANGE: Format = Format::Choice(&["LO", "MID", "HI"]);
-
-const HALL: &[Format] = &[
-    PRE_DELAY,
-    log(0.2, 5.0, 51, 2), // decay
-    linear(2.0, 100.0, 50, 0),
-    DAMPING,
-    linear(1.0, 30.0, 30, 0), // diffusion
-    LEVEL,
-    LOW_CUT,
-    HIGH_CUT,
-    log(0.5, 2.0, 51, 2),      // bass multiplier
-    linear(0.0, 50.0, 51, 0),  // spread
-    linear(0.0, 250.0, 51, 0), // shape
-    PERCENT_BY_5,              // modulation speed
-];
-
-const ROOM: &[Format] = &[
-    PRE_DELAY,
-    log(0.3, 29.0, 51, 2), // decay
-    linear(4.0, 76.0, 37, 0),
-    DAMPING,
-    linear(0.0, 100.0, 26, 0), // diffusion
-    LEVEL,
-    LOW_CUT,
-    HIGH_CUT,
-    log(0.25, 4.0, 53, 2),         // bass multiplier
-    linear(0.0, 50.0, 51, 0),      // spread
-    linear(0.0, 250.0, 51, 0),     // shape
-    PERCENT_BY_5,                  // spin
-    linear(0.0, 1200.0, 241, 0),   // echo left
-    linear(0.0, 1200.0, 241, 0),   // echo right
-    linear(-100.0, 100.0, 101, 0), // echo feedback left
-    linear(-100.0, 100.0, 101, 0), // echo feedback right
-];
-
-const DLY: &[Format] = &[
-    PERCENT, // mix
-    TIME,
-    Format::Choice(&["ST", "X", "M"]),
-    FACTOR,
-    FACTOR,
-    linear(-100.0, 100.0, 201, 0), // offset
-    LOW_CUT,
-    HIGH_CUT,
-    LOW_CUT, // in the feedback path
-    PERCENT, // feedback left
-    PERCENT, // feedback right
-    HIGH_CUT,
-];
-
-const MODD: &[Format] = &[
-    TIME,
-    Format::Choice(&["1", "1/2", "2/3", "3/2"]),
-    linear(0.0, 100.0, 51, 1), // feedback
-    LOW_CUT,
-    HIGH_CUT,
-    PERCENT_BY_5,            // depth
-    log(0.05, 10.0, 101, 2), // speed
-    Format::Choice(&["PAR", "SER"]),
-    Format::Choice(&["AMB", "CLUB", "HALL"]),
-    linear(1.0, 10.0, 19, 1), // decay
-    hertz(1000.0, 20_000.0, 51, 1),
+fn format(setting: Setting) -> Format {
+    let number = match setting.shape {
+        Shape::Choice { words, .. } => return Format::Choice(words),
+        Shape::Number(number) => number,
+    };
+    let (min, max) = (number.min, number.max);
+    let decimals = usize::from(number.decimals);
     Format::Number {
-        law: Law::Linear { min: -100.0, max: 100.0 },
-        steps: 41,
-        spelling: Spelling::Signed { decimals: 0 },
-    }, // balance
-    PERCENT, // mix
-];
-
-const SUB: &[Format] = &[
-    ON_OFF,
-    OCTAVE_RANGE,
-    PERCENT,
-    PERCENT,
-    PERCENT, // side A
-    ON_OFF,
-    OCTAVE_RANGE,
-    PERCENT,
-    PERCENT,
-    PERCENT, // side B
-];
-
-const DIMC: &[Format] =
-    &[ON_OFF, Format::Choice(&["M", "ST"]), ON_OFF, ON_OFF, ON_OFF, ON_OFF, ON_OFF];
-
-/// What the settings of an effect are. `None` means the type is not supported yet.
-pub fn settings(kind: &str) -> Option<&'static [Format]> {
-    Some(match kind {
-        "HALL" => HALL,
-        "ROOM" => ROOM,
-        "DLY" => DLY,
-        "MODD" => MODD,
-        "SUB" => SUB,
-        "DIMC" => DIMC,
-        _ => return None,
-    })
+        law: if number.log { Law::Log { min, max } } else { Law::Linear { min, max } },
+        steps: number.steps,
+        spelling: match number.kilo {
+            Some(above) => Spelling::Hertz { below: decimals, above: above.into() },
+            None if number.signed => Spelling::Signed { decimals },
+            None => Spelling::Plain { decimals },
+        },
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_type_list_is_complete() {
-        assert_eq!(TYPES.len(), 61);
-        assert_eq!((TYPES[0], TYPES[20], TYPES[57], TYPES[60]), ("HALL", "DLY", "SUB", "CMB2"));
+    fn index(kind: &str) -> i32 {
+        TYPES.iter().position(|t| *t == kind).unwrap() as i32
     }
 
     #[test]
@@ -158,18 +68,50 @@ mod tests {
             ("HALL", "20 1.57 60 5k74 25 0.0 83 7k2 0.95 25 50 30"),
             ("ROOM", "6 0.43 18 3k94 68 1.5 83 5k0 1.00 18 40 25 10 20 0 0"),
             ("DLY", "100 223 X 1 1 13 10 20k0 97 30 30 20k0"),
-            ("MODD", "300 1 30 97 9k7 20 1.07 SER CLUB 5.0 5k6 +0 100"),
+            ("MODD", "300 1 30.0 97 9k5 20 1.08 SER CLUB 5.0 5k6 +0 100"),
             ("SUB", "ON LO 100 30 0 ON LO 100 30 0"),
             ("DIMC", "ON ST OFF ON OFF ON OFF"),
+            ("DES", "0.0 0.0 0.0 0.0 FEM ST"),
         ];
         for (kind, text) in presets {
-            let settings = settings(kind).unwrap();
-            let words: Vec<&str> = text.split(' ').collect();
-            assert_eq!(settings.len(), words.len(), "{kind}");
-            for (format, word) in settings.iter().zip(words) {
-                let value = format.parse(word).unwrap_or_else(|| panic!("{kind}: {word}"));
-                assert_eq!(format.parse(&format.write(&value).unwrap()), Some(value), "{kind}");
+            let written: Vec<String> = settings(index(kind))
+                .unwrap()
+                .iter()
+                .zip(initial(index(kind)).unwrap())
+                .map(|(format, value)| format.write(&value).unwrap())
+                .collect();
+            assert_eq!(written.join(" "), text, "{kind}");
+        }
+    }
+
+    /// Two steps spelled the same would make a file change a setting by itself.
+    #[test]
+    fn every_step_of_every_setting_survives_a_file() {
+        for (kind, name) in TYPES.iter().enumerate() {
+            for (i, format) in settings(kind as i32).unwrap().iter().enumerate() {
+                let values: Vec<Value> = match *format {
+                    Format::Number { steps, .. } => (0..steps)
+                        .map(|n| Value::Float((f64::from(n) / f64::from(steps - 1)) as f32))
+                        .collect(),
+                    Format::Choice(words) => (0..words.len() as i32).map(Value::Int).collect(),
+                    _ => unreachable!(),
+                };
+                for value in values {
+                    let text = format.write(&value).unwrap();
+                    assert!(!text.contains(' '), "{name} {i}: {text}");
+                    let read = format.parse(&text);
+                    assert_eq!(read.as_ref(), Some(&value), "{name} setting {}: {text}", i + 1);
+                }
             }
         }
+    }
+
+    #[test]
+    fn both_words_for_the_same_choice_are_read() {
+        let slope = settings(index("FILT")).unwrap()[12];
+        assert_eq!(slope.parse("ON"), Some(Value::Int(1)));
+        assert_eq!(slope.parse("4POL"), Some(Value::Int(1)));
+        assert_eq!(slope.write(&Value::Int(1)).unwrap(), "4POL");
+        assert_eq!(slope.parse("4POL|ON"), None);
     }
 }

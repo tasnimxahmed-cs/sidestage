@@ -65,8 +65,6 @@ pub enum EditError {
     NotInFile(String),
     #[error("That value does not fit {0}.")]
     BadValue(String),
-    #[error("Changing the effect type in a file is not supported yet.")]
-    EffectType,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -75,8 +73,6 @@ pub enum BuildError {
     Missing(String),
     #[error("The mixer reported a value for {0} that does not fit in a file.")]
     BadValue(String),
-    #[error("Effect {slot} is set to {kind}, which cannot be written to a file yet.")]
-    Effect { slot: String, kind: String },
 }
 
 /// One value in a file.
@@ -149,10 +145,8 @@ impl Document {
         let mut document = Self { kind, lines: Vec::new(), found: HashMap::new() };
         for (i, node) in kind.layout().nodes.iter().enumerate().filter(|(_, n)| !n.optional) {
             let mut raw = node.path.clone();
-            let effect = document.effect(node);
-            if let Effect::Unsupported { slot, kind } = effect {
-                return Err(BuildError::Effect { slot: slot.into(), kind: kind.into() });
-            }
+            // Not `effect`: there is no line to look at yet.
+            let effect = document.effect_type(node);
             for field in &node.fields {
                 raw.push(' ');
                 let Some(format) = effect.resolve(field.format) else {
@@ -182,7 +176,7 @@ impl Document {
     }
 
     /// Every value the mixer understands, in file order. Settings of effects that
-    /// are not supported yet are left out: see [`Self::unsupported_effects`].
+    /// could not be read are left out: see [`Self::unread_effects`].
     pub fn values(&self) -> Vec<(&'static str, Value)> {
         self.entries().into_iter().map(|entry| (entry.address, entry.value)).collect()
     }
@@ -219,15 +213,36 @@ impl Document {
         let line = *self.found.get(&node).ok_or_else(missing)?;
         let node = &self.kind.layout().nodes[node];
         let format = node.fields[field].format;
-        if format == Format::Choice(effects::TYPES) {
-            // Its 64 settings would suddenly mean something else.
-            return Err(EditError::EffectType);
-        }
         let format = self.effect(node).resolve(format).ok_or_else(missing)?;
         let text = format.write(value).ok_or_else(|| EditError::BadValue(address.to_owned()))?;
         let span = spans(self.lines[line].text()).nth(field).ok_or_else(missing)?;
+        let is_new =
+            format.parse(self.lines[line].raw[span.clone()].trim_start()).as_ref() != Some(value);
         self.lines[line].raw.replace_range(span, &text);
+        if let (Format::Choice(effects::TYPES), Value::Int(kind)) = (format, value)
+            && is_new
+        {
+            self.reset_effect(&format!("{}/par", node.path), *kind);
+        }
         Ok(())
+    }
+
+    /// Gives an effect the settings its new type starts with. The old ones would
+    /// suddenly mean something else.
+    fn reset_effect(&mut self, path: &str, kind: i32) {
+        let Some(node) = self.kind.layout().node(path) else { return };
+        let (Some(line), Some(formats)) = (self.found.get(&node), effects::settings(kind)) else {
+            return;
+        };
+        let values = effects::initial(kind).unwrap_or_default();
+        let mut text = path.to_owned();
+        for i in 0..self.kind.layout().nodes[node].fields.len() {
+            let written = formats.get(i).zip(values.get(i)).and_then(|(f, v)| f.write(v));
+            text.push(' ');
+            text.push_str(written.as_deref().unwrap_or("0"));
+        }
+        let old = self.lines[*line].text().len();
+        self.lines[*line].raw.replace_range(..old, &text);
     }
 
     /// Lines a complete file should have. X AIR Edit reportedly refuses a scene
@@ -240,12 +255,13 @@ impl Document {
             .collect()
     }
 
-    /// The slot and type of each effect whose settings are kept but not understood.
-    pub fn unsupported_effects(&self) -> Vec<(&'static str, &'static str)> {
+    /// The slot and type of each effect with a setting that could not be read. Its
+    /// line is kept exactly as it was.
+    pub fn unread_effects(&self) -> Vec<(&'static str, &'static str)> {
         let nodes = self.lines.iter().filter_map(|line| self.node_of(line));
         nodes
             .filter_map(|node| match self.effect(node) {
-                Effect::Unsupported { slot, kind } => Some((slot, kind)),
+                Effect::Unread { slot, kind } => Some((slot, kind)),
                 _ => None,
             })
             .collect()
@@ -275,9 +291,9 @@ impl Document {
                 found: words.len(),
             });
         }
-        let effect = self.effect(node);
         for (field, word) in node.fields.iter().zip(words) {
-            let Some(format) = effect.resolve(field.format) else { continue };
+            // One odd word in an effect is no reason to refuse a whole mix: see `effect`.
+            let Some(format) = Effect::None.resolve(field.format) else { continue };
             if format.parse(word).is_none() {
                 return Err(LineProblem::Value {
                     address: field.address.clone(),
@@ -295,18 +311,26 @@ impl Document {
 
     /// What the settings on a line mean, if it is an effect's settings line.
     fn effect(&self, node: &'static Node) -> Effect {
+        let effect = self.effect_type(node);
+        let Effect::Known { slot, kind, settings } = effect else { return effect };
+        let line = self.kind.layout().node(&node.path).and_then(|i| self.found.get(&i));
+        let Some(line) = line.map(|i| &self.lines[*i]) else { return effect };
+        let words = spans(line.text()).map(|span| line.raw[span].trim_start());
+        let readable = settings.iter().zip(words).all(|(f, word)| f.parse(word).is_some());
+        if readable { effect } else { Effect::Unread { slot, kind } }
+    }
+
+    /// The same, going only by the type of the effect.
+    fn effect_type(&self, node: &'static Node) -> Effect {
         let Some(parent) = node.path.strip_suffix("/par") else { return Effect::None };
         let slot = parent.trim_start_matches("/fx/");
         let kind = match self.get(&format!("{parent}/type")) {
-            Some(Value::Int(index)) => {
-                usize::try_from(index).ok().and_then(|i| effects::TYPES.get(i))
-            }
-            _ => None,
+            Some(Value::Int(kind)) => kind,
+            _ => return Effect::Unread { slot, kind: "of an unknown type" },
         };
-        let kind = kind.copied().unwrap_or("an unknown type");
-        match effects::settings(kind) {
-            Some(settings) => Effect::Known(settings),
-            None => Effect::Unsupported { slot, kind },
+        match (xr18_effects::effect(kind), effects::settings(kind)) {
+            (Some(effect), Some(settings)) => Effect::Known { slot, kind: effect.name, settings },
+            _ => Effect::Unread { slot, kind: "of an unknown type" },
         }
     }
 }
@@ -315,8 +339,13 @@ impl Document {
 enum Effect {
     /// This line does not hold effect settings.
     None,
-    Known(&'static [Format]),
-    Unsupported {
+    Known {
+        slot: &'static str,
+        kind: &'static str,
+        settings: &'static [Format],
+    },
+    /// A word on the line is not something this setting can be.
+    Unread {
         slot: &'static str,
         kind: &'static str,
     },
@@ -324,10 +353,10 @@ enum Effect {
 
 impl Effect {
     /// Replaces "effect setting 3" with what it is for this effect. `None` if the
-    /// effect has no such setting, or is not supported.
+    /// effect has no such setting, or could not be read.
     fn resolve(self, format: Format) -> Option<Format> {
         match (format, self) {
-            (Format::EffectSetting(i), Self::Known(settings)) => settings.get(i).copied(),
+            (Format::EffectSetting(i), Self::Known { settings, .. }) => settings.get(i).copied(),
             (Format::EffectSetting(_), _) => None,
             _ => Some(format),
         }

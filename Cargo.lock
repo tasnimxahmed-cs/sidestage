@@ -4104,6 +4104,7 @@ dependencies = [
  "thiserror 2.0.24",
  "tokio",
  "xr18-core",
+ "xr18-effects",
  "xr18-sim",
 ]
 
@@ -4115,7 +4116,16 @@ dependencies = [
  "serde",
  "thiserror 2.0.24",
  "tokio",
+ "xr18-effects",
  "xr18-sim",
+]
+
+[[package]]
+name = "xr18-effects"
+version = "0.1.1"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -4125,6 +4135,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "xr18-core",
+ "xr18-effects",
 ]
 
 [[package]]

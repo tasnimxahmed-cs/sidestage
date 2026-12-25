@@ -2,6 +2,8 @@
 
 /// Pre-fader level of every channel, return and bus, plus main and monitor.
 pub const LEVELS: u8 = 1;
+/// Levels in and out of the four effects, with ten meters of their own in between.
+pub const EFFECTS: u8 = 3;
 /// Gain reduction of every gate and compressor.
 pub const DYNAMICS: u8 = 6;
 

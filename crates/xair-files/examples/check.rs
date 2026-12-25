@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use xair_files::{Document, EditError};
+use xair_files::Document;
 
 fn main() -> ExitCode {
     let folders: Vec<String> = std::env::args().skip(1).collect();
@@ -58,17 +58,15 @@ fn check(file: &Path, respelled: &mut BTreeMap<String, usize>) -> Result<(), Str
     if document.to_bytes() != bytes {
         return Err("was not written back as the same bytes".into());
     }
+    if let [(slot, kind), ..] = document.unread_effects().as_slice() {
+        return Err(format!("has settings for effect {slot}, {kind}, that were not read"));
+    }
     if let missing @ [_, ..] = document.missing_lines().as_slice() {
         return Err(format!("has lines missing: {}", missing.join(", ")));
     }
     let mut rewritten = document.clone();
     for (address, value) in document.values() {
-        // Effect types cannot be edited. Everything else must accept its own value.
-        if let Err(error) = rewritten.set(address, &value)
-            && error != EditError::EffectType
-        {
-            return Err(error.to_string());
-        }
+        rewritten.set(address, &value).map_err(|e| e.to_string())?;
     }
     let (before, after) = (document.to_bytes(), rewritten.to_bytes());
     let lines = |bytes: &[u8]| -> Vec<String> {

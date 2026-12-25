@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use xair_files::compare::{self, Change, Part, Warning};
 use xair_files::{BuildError, Document, EditError, FileError, Kind, Value};
 use xr18_core::osc;
-use xr18_core::params::{ParamError, registry};
+use xr18_core::params::{ParamError, fit, registry};
 use xr18_core::session::{MixerState, Stage};
 
 /// Where the interface sees a preset while it is edited: as channel 1.
@@ -53,7 +53,7 @@ pub struct FileInfo {
     pub changed: bool,
     /// Lines a complete file has and this one does not.
     pub missing_lines: usize,
-    /// Slot and type of each effect whose settings are not understood yet.
+    /// Slot and type of each effect with a setting that could not be read.
     pub unread_effects: Vec<(String, String)>,
 }
 
@@ -133,7 +133,7 @@ impl OpenFile {
     }
 
     pub fn info(&self) -> FileInfo {
-        let effects = self.document.unsupported_effects();
+        let effects = self.document.unread_effects();
         FileInfo {
             name: self.name.clone(),
             kind: self.kind(),
@@ -153,6 +153,9 @@ impl OpenFile {
     pub fn set(&mut self, address: &str, value: osc::Value) -> Result<(), FileProblem> {
         // The same rules as for the mixer. It also tells 1 from 1.0.
         let value = registry().check(address, value)?;
+        let read = |address: &str| self.document.get(address).map(to_mixer);
+        let value =
+            fit(address, value, read).ok_or_else(|| EditError::BadValue(address.to_owned()))?;
         let own = address
             .strip_prefix(self.edit_base())
             .ok_or_else(|| EditError::NotInFile(address.to_owned()))?;
@@ -269,7 +272,7 @@ impl OpenFile {
         let read = |address: &str| mixer_value(state, address);
         let mut changes = compare::changes(&self.document, &target, read);
         // Another type of effect without its settings would sound wrong.
-        for (slot, _) in self.document.unsupported_effects() {
+        for (slot, _) in self.document.unread_effects() {
             let effect = format!("/fx/{slot}/");
             changes.retain(|change| !change.address.starts_with(&effect));
         }

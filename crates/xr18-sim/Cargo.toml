@@ -6,6 +6,7 @@ publish.workspace = true
 description = "A pretend XR18 for development, tests and demo mode"
 
 [dependencies]
+xr18-effects.workspace = true
 tokio = { workspace = true, features = ["signal"] }
 xr18-core.workspace = true
 

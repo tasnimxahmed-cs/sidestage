@@ -103,7 +103,7 @@ fn files_and_the_parameter_list_cover_the_same_ground() {
     for param in registry().iter().filter(|p| !p.address.starts_with("/-")) {
         assert!(in_files.contains(param.address.as_str()), "{} is not in files", param.address);
     }
-    assert_eq!(registry().iter().filter(|p| p.tier == Tier::Files).count(), 1_167);
+    assert_eq!(registry().iter().filter(|p| p.tier == Tier::Files).count(), 1_113);
 }
 
 /// Tries the ends of every value's range, so that the two lists cannot disagree
@@ -139,7 +139,7 @@ fn the_mixers_state_can_be_written_to_a_file() {
     let built = Document::build(Kind::Scene, |address| state.get(address).cloned()).unwrap();
     let read = Document::parse(&built.to_bytes()).unwrap();
     assert!(read.missing_lines().is_empty());
-    assert!(read.unsupported_effects().is_empty());
+    assert!(read.unread_effects().is_empty());
     for (address, value) in read.values() {
         match (&value, &state[address]) {
             // Rounded to the nearest step. The coarsest value has six.
@@ -186,7 +186,6 @@ fn edits_that_make_no_sense_are_refused() {
         ("/ch/17/mix/fader", Value::Float(0.5), EditError::NotInFile("/ch/17/mix/fader".into())),
         ("/ch/01/mix/fader", Value::Int(1), EditError::BadValue("/ch/01/mix/fader".into())),
         ("/ch/01/mix/fader", Value::Float(2.0), EditError::BadValue("/ch/01/mix/fader".into())),
-        ("/fx/1/type", Value::Int(3), EditError::EffectType),
     ] {
         assert_eq!(scene.set(address, &value), Err(error));
     }
@@ -196,19 +195,20 @@ fn edits_that_make_no_sense_are_refused() {
 }
 
 #[test]
-fn effects_we_do_not_know_are_kept_but_not_converted() {
+fn an_effect_with_an_unknown_word_is_kept_but_not_converted() {
     let text = String::from_utf8(SCENE.to_vec()).unwrap();
     let line = text.lines().find(|l| l.starts_with("/fx/2 ")).unwrap();
+    // A hall's settings do not fit an equalizer.
     let odd = altered(line, "/fx/2 P1A OFF");
     let scene = Document::parse(&odd).unwrap();
     assert_eq!(scene.to_bytes(), odd);
-    assert_eq!(scene.unsupported_effects(), [("2", "P1A")]);
+    assert_eq!(scene.unread_effects(), [("2", "Stereo Xtec EQ1")]);
     assert_eq!(scene.get("/fx/2/par/01"), None);
     let names: HashSet<&str> = scene.values().into_iter().map(|(address, _)| address).collect();
     assert!(!names.iter().any(|a| a.starts_with("/fx/2/par")));
     assert!(names.contains("/fx/1/par/01"));
     let rebuilt = Document::build(Kind::Scene, |address| scene.get(address));
-    assert!(matches!(rebuilt, Err(BuildError::Effect { .. })));
+    assert!(matches!(rebuilt, Err(BuildError::Missing(_))));
 }
 
 #[test]
@@ -305,7 +305,42 @@ fn damaged_files_never_panic() {
 }
 
 #[test]
-fn every_supported_effect_is_a_real_type() {
-    let supported = effects::TYPES.iter().filter(|kind| effects::settings(kind).is_some());
-    assert_eq!(supported.count(), 6);
+fn another_type_of_effect_starts_with_its_own_settings() {
+    let mut scene = scene();
+    let before = scene.to_bytes();
+    scene.set("/fx/4/type", &Value::Int(4)).unwrap();
+    let text = String::from_utf8(scene.to_bytes()).unwrap();
+    let line = |text: &str, path: &str| {
+        text.lines().find(|line| line.starts_with(path)).unwrap().to_owned()
+    };
+    assert_eq!(line(&text, "/fx/4 "), "/fx/4 PLAT OFF");
+    let settings = line(&text, "/fx/4/par ");
+    assert!(
+        settings.starts_with("/fx/4/par 32 2.11 60 6k50 30 0.0 60 7k2 1.09 211 20 20 0 "),
+        "{settings}"
+    );
+    assert_eq!(settings.split(' ').count(), 65);
+    // Only those two lines changed, and the file can be read again.
+    let old = String::from_utf8(before).unwrap();
+    assert_eq!(old.lines().zip(text.lines()).filter(|(a, b)| a != b).count(), 2);
+    let again = Document::parse(text.as_bytes()).unwrap();
+    assert!(again.unread_effects().is_empty());
+    assert_eq!(again.get("/fx/4/par/01"), scene.get("/fx/4/par/01"));
+    scene.set("/fx/4/par/01", &Value::Float(0.0)).unwrap();
+    assert_eq!(scene.get("/fx/4/par/01"), Some(Value::Float(0.0)));
+}
+
+/// Any effect can be saved from a mixer and read back.
+#[test]
+fn every_type_of_effect_survives_a_file() {
+    for kind in 0..effects::TYPES.len() as i32 {
+        let mut scene = scene();
+        scene.set("/fx/2/type", &Value::Int(kind)).unwrap();
+        let built = Document::build(Kind::Scene, |address| {
+            scene.get(address).or_else(|| address.contains("/par/").then_some(Value::Float(0.0)))
+        });
+        let read = Document::parse(&built.unwrap().to_bytes()).unwrap();
+        assert!(read.unread_effects().is_empty());
+        assert_eq!(read.values(), scene.values(), "{}", effects::TYPES[kind as usize]);
+    }
 }

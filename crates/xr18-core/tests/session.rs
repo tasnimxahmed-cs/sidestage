@@ -193,6 +193,47 @@ async fn renaming_a_snapshot_saves_and_loads_nothing() {
     assert_eq!(client.seen["/ch/02/mix/on"], Value::Int(0));
 }
 
+/// On the simulator. How a real mixer behaves here is on the hardware list.
+#[tokio::test]
+async fn another_effect_brings_its_own_settings() {
+    let sim = sim().await;
+    let mut client = Client::to(&sim).await;
+    client.synced().await;
+    let settings =
+        |client: &Client| client.seen.iter().filter(|(a, _)| a.starts_with("/fx/1/par/")).count();
+    client.seen.retain(|address, _| !address.starts_with("/fx/1/par/"));
+    // From a sub octaver to a limiter. Moves meant for the old one go nowhere.
+    client.session.set("/fx/1/type", Value::Int(30)).unwrap();
+    client.session.set("/fx/1/par/03", Value::Float(0.3)).unwrap();
+    client.idle(Duration::from_millis(900)).await;
+    assert_eq!(settings(&client), 64);
+    for n in 1..=64 {
+        let address = format!("/fx/1/par/{n:02}");
+        assert_eq!(client.seen.get(&address), sim.get(&address).as_ref(), "{address}");
+    }
+    // Stereo Link is a switch, although the interface sends a plain number.
+    client.session.set("/fx/1/par/07", Value::Float(0.0)).unwrap();
+    client.session.set("/fx/1/par/01", Value::Int(1)).unwrap();
+    client.idle(Duration::from_millis(400)).await;
+    assert_eq!(sim.get("/fx/1/par/07"), Some(Value::Int(0)));
+    assert_eq!(sim.get("/fx/1/par/01"), Some(Value::Float(1.0)));
+}
+
+#[tokio::test]
+async fn an_effect_changed_on_another_device_is_read_again() {
+    let sim = sim().await;
+    let (mut mine, theirs) = (Client::to(&sim).await, Client::to(&sim).await);
+    mine.synced().await;
+    mine.seen.clear();
+    theirs.session.set("/fx/4/type", Value::Int(4)).unwrap();
+    mine.idle(Duration::from_millis(900)).await;
+    assert_eq!(mine.seen["/fx/4/type"], Value::Int(4));
+    for n in 1..=64 {
+        let address = format!("/fx/4/par/{n:02}");
+        assert_eq!(mine.seen.get(&address), sim.get(&address).as_ref(), "{address}");
+    }
+}
+
 #[tokio::test]
 async fn meters_keep_flowing_past_the_mixers_ten_second_limit() {
     let sim = sim().await;

@@ -14,6 +14,7 @@ use xr18_core::meters;
 use xr18_core::osc::{Arg, Message, Value};
 use xr18_core::params::{Kind, registry};
 use xr18_core::scale::fader_to_db;
+use xr18_effects::Position;
 
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_CLIENTS: usize = 8;
@@ -199,7 +200,7 @@ impl Desk {
                 let differs = self.shared.params().get(&address) != Some(&value);
                 self.change(address.clone(), value, Some(from)).await;
                 if differs && address.starts_with("/fx/") && address.ends_with("/type") {
-                    self.reset_effect(address.trim_end_matches("type")).await;
+                    self.reset_effect(address.trim_end_matches("/type")).await;
                 }
             }
         }
@@ -216,12 +217,17 @@ impl Desk {
         }
     }
 
-    /// A new effect starts with its own settings. How the real mixer picks them is
-    /// not known, so these are all the same.
+    /// A new effect starts with its own settings. Whether a real mixer does this, and
+    /// whether it says so, is on the hardware list.
     async fn reset_effect(&self, slot: &str) {
-        for setting in registry().iter().filter(|p| p.address.starts_with(&format!("{slot}par/"))) {
-            self.change(setting.address.clone(), Value::Float(0.5), None).await;
+        let Some(Value::Int(kind)) = self.get(&format!("{slot}/type")) else { return };
+        for (address, value) in initial_settings(slot, kind) {
+            self.change(address, value, None).await;
         }
+    }
+
+    fn get(&self, address: &str) -> Option<Value> {
+        self.shared.params().get(address).cloned()
     }
 
     async fn store(&mut self, slot: i32) {
@@ -261,6 +267,7 @@ impl Desk {
         for (client, id) in self.meter_clients.keys() {
             let values = match *id {
                 meters::LEVELS => self.levels(),
+                meters::EFFECTS => self.effects(),
                 meters::DYNAMICS => self.dynamics(),
                 _ => continue,
             };
@@ -335,6 +342,30 @@ impl Desk {
         out.iter().map(|v| (v.clamp(-128.0, 0.0) * 256.0) as i16).collect()
     }
 
+    /// Each effect hears its send, or as an insert the strips that use it.
+    fn effects(&self) -> Vec<i16> {
+        let levels = self.levels();
+        let int = |address: String| match self.get(&address) {
+            Some(Value::Int(v)) => v,
+            _ => 0,
+        };
+        let mut out = Vec::with_capacity(56);
+        for slot in 1..=4_i32 {
+            let inserted = int(format!("/fx/{slot}/insert")) == 1;
+            let sides = [2 * slot - 1, 2 * slot].map(|side| {
+                if !inserted {
+                    return levels[31 + slot as usize];
+                }
+                let user = (1..=16).find(|n| int(format!("/ch/{n:02}/insert/fxslot")) == side);
+                user.map_or(i16::MIN, |n| levels[n as usize - 1])
+            });
+            out.extend(sides);
+            out.extend([0; 10]);
+            out.extend(sides.map(|level| level.saturating_sub(3 * 256)));
+        }
+        out
+    }
+
     fn dynamics(&self) -> Vec<i16> {
         let params = self.shared.params();
         let is_on = |a: String| params.get(&a) == Some(&Value::Int(1));
@@ -372,6 +403,17 @@ const SINGERS: [(&str, i32); 16] = [
 ];
 const SNAPSHOT_NAMES: [&str; 6] =
     ["Walk-in", "Opener", "Ballad", "Beatbox solo", "Closer", "Everything muted"];
+
+/// The values an effect starts with. Settings it does not have are 0.
+fn initial_settings(slot: &str, kind: i32) -> Vec<(String, Value)> {
+    let effect = xr18_effects::effect(kind);
+    let value = |i: usize| match effect.and_then(|e| e.setting(i)).map(|s| s.initial()) {
+        Some(Position::Int(v)) => Value::Int(v),
+        Some(Position::Float(v)) => Value::Float(v),
+        None => Value::Float(0.0),
+    };
+    (0..64).map(|i| (format!("{slot}/par/{:02}", i + 1), value(i))).collect()
+}
 
 /// The state the desk powers up with.
 pub fn opening_state() -> Params {
@@ -411,7 +453,7 @@ pub fn opening_state() -> Params {
         for send in 1..=2 {
             put(format!("{ch}/mix/{send:02}/level"), float(if i < 13 { 0.5 } else { 0.0 }));
         }
-        put(format!("{ch}/mix/07/level"), float(if (2..13).contains(&i) { 0.45 } else { 0.0 }));
+        put(format!("{ch}/mix/08/level"), float(if (2..13).contains(&i) { 0.45 } else { 0.0 }));
         put(format!("{ch}/preamp/hpon"), int(i32::from(i >= 2)));
         put(format!("{ch}/preamp/hpf"), float(0.55));
         put(format!("/headamp/{:02}/gain", i + 1), float(0.55));
@@ -471,11 +513,11 @@ pub fn opening_state() -> Params {
     put("/ch/01/eq/3/g".into(), float(0.63));
     put("/ch/02/eq/1/g".into(), float(0.6));
 
-    let fx = ["Hall", "Room", "Delay", ""];
+    let fx = ["Sub", "Hall", "Room", "Delay"];
     for n in 1..=4 {
         put(format!("/rtn/{n}/config/name"), text(fx[n - 1]));
         put(format!("/fxsend/{n}/config/name"), text(fx[n - 1]));
-        put(format!("/rtn/{n}/mix/fader"), float(if n < 3 { 0.6 } else { 0.0 }));
+        put(format!("/rtn/{n}/mix/fader"), float(if n == 2 || n == 3 { 0.6 } else { 0.0 }));
         put(format!("/fxsend/{n}/mix/fader"), float(0.75));
         put(format!("/fxsend/{n}/mix/on"), int(1));
     }
@@ -522,7 +564,6 @@ fn put_file_values(put: &mut impl FnMut(String, Value)) {
             .iter()
             .any(|end| leaf.ends_with(end))
             || leaf.contains("/geq/")
-            || leaf.contains("/par/")
     };
     for param in registry().iter().filter(|p| centered(&p.address)) {
         put(param.address.clone(), Value::Float(0.5));
@@ -547,13 +588,17 @@ fn put_file_values(put: &mut impl FnMut(String, Value)) {
     put("/config/solo/sourcetrim".into(), Value::Float(0.6));
     put("/config/solo/dimatt".into(), Value::Float(0.5));
 
-    // Hall, room and delay, named to match the FX returns. The fourth is spare.
-    for (slot, kind) in [(1, 0), (2, 2), (3, 20), (4, 0)] {
+    // A sub octaver inserted on the beatboxer and the bass, then hall, room and delay.
+    for (slot, kind) in [(1, 57), (2, 0), (3, 2), (4, 20)] {
         put(format!("/fx/{slot}/type"), Value::Int(kind));
+        for (address, value) in initial_settings(&format!("/fx/{slot}"), kind) {
+            put(address, value);
+        }
     }
-    // The delay's mode and note lengths are choices, not positions.
-    for (setting, choice) in [(3, 0), (4, 4), (5, 4)] {
-        put(format!("/fx/3/par/{setting:02}"), Value::Int(choice));
+    put("/fx/1/insert".into(), Value::Int(1));
+    for (ch, side) in [("01", 1), ("02", 2)] {
+        put(format!("/ch/{ch}/insert/fxslot"), Value::Int(side));
+        put(format!("/ch/{ch}/insert/on"), Value::Int(1));
     }
 }
 

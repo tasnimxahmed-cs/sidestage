@@ -25,7 +25,7 @@ use tokio::time::{Instant, MissedTickBehavior, interval, timeout};
 use crate::discovery::MixerInfo;
 use crate::meters;
 use crate::osc::{Arg, Message, Value};
-use crate::params::{Kind, ParamError, Registry, registry};
+use crate::params::{Kind, ParamError, Registry, effect_setting, fit, registry};
 
 const TICK: Duration = Duration::from_millis(10);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
@@ -274,6 +274,11 @@ async fn greet(socket: &UdpSocket, mixer: SocketAddr) -> Option<MixerInfo> {
 fn read_budget(elapsed: Duration) -> usize {
     let earned = READS_PER_TICK as u128 * elapsed.as_micros() / TICK.as_micros();
     earned.clamp(1, 2 * READS_PER_TICK as u128) as usize
+}
+
+/// The slot (`/fx/1`) if this address says which effect is in it.
+fn loaded_effect(address: &str) -> Option<&str> {
+    address.strip_suffix("/type").filter(|slot| slot.starts_with("/fx/"))
 }
 
 struct Read {
@@ -526,6 +531,7 @@ impl Worker {
 
     fn on_value(&mut self, address: String, value: Value) {
         self.reads.remove(&address);
+        let mut settled = false;
         if let Some(write) = self.writes.get_mut(&address) {
             // Echoes of our own earlier values would make a moving fader jitter.
             if write.dirty || write.confirm_sent.is_none() {
@@ -540,16 +546,41 @@ impl Worker {
             let arrived = write.arrived(&value);
             self.writes.remove(&address);
             self.settle_in_batch(&address, arrived);
+            settled = true;
         }
         // Someone recalled a snapshot, perhaps on another device.
         if address == "/-snap/index" && self.known.get(&address).is_some_and(|v| *v != value) {
             self.end_batch(SendEnd::Stopped);
             self.resync_at = Some(Instant::now() + RECALL_PAUSE);
         }
-        if self.known.get(&address) != Some(&value) {
+        let is_new = self.known.get(&address) != Some(&value);
+        if let Some(slot) = loaded_effect(&address).filter(|_| is_new || settled) {
+            self.read_effect(slot);
+        }
+        if is_new {
             self.known.insert(address.clone(), value);
             self.changed.insert(address);
         }
+    }
+
+    /// Another type of effect has other settings. The old ones mean nothing now.
+    fn forget_effect(&mut self, slot: &str) {
+        let of_slot = |address: &str| effect_setting(address).is_some_and(|(s, _)| s == slot);
+        self.known.retain(|address, _| !of_slot(address));
+        self.changed.retain(|address| !of_slot(address));
+        // Settings from a file belong to the new effect. They are sent after its type.
+        self.writes.retain(|address, write| write.from_file || !of_slot(address));
+    }
+
+    fn read_effect(&mut self, slot: &str) {
+        self.forget_effect(slot);
+        let of_slot = |address: &str| effect_setting(address).is_some_and(|(s, _)| s == slot);
+        self.queue.retain(|address| !of_slot(address));
+        self.reads.retain(|address, _| !of_slot(address));
+        let settings = self.registry.iter().map(|p| &p.address).filter(|a| of_slot(a));
+        self.queue.extend(settings.cloned());
+        // More to read than was counted, unless this happened in the middle of a sync.
+        self.sync_total = self.sync_total.max(self.queue.len() + self.reads.len());
     }
 
     fn on_set(&mut self, address: String, value: Value) {
@@ -569,6 +600,16 @@ impl Worker {
             }
             self.transmit(&Message::with(address, value));
             return;
+        }
+        let Some(value) = fit(&address, value, |a| self.known.get(a).cloned()) else {
+            // Meant for an effect that is no longer there. Tell the interface the truth.
+            if self.known.contains_key(&address) {
+                self.changed.insert(address);
+            }
+            return;
+        };
+        if let Some(slot) = loaded_effect(&address) {
+            self.forget_effect(slot);
         }
         if let Some(batch) = &mut self.batch {
             batch.give_up_on(&address);
@@ -686,7 +727,7 @@ impl Worker {
 
     fn subscribe(&self) {
         self.transmit(&Message::query("/xremote"));
-        for id in [meters::LEVELS, meters::DYNAMICS] {
+        for id in [meters::LEVELS, meters::EFFECTS, meters::DYNAMICS] {
             let which = Value::Text(format!("/meters/{id}"));
             self.transmit(&Message::with("/meters", which));
         }
