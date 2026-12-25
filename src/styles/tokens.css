@@ -43,6 +43,7 @@
   --size-body: 0.9375rem;
   --size-large: 1.125rem;
   --size-title: 1.625rem;
+  --size-brand: 3.5rem;
 
   /* Radii shrink with the size of the thing, so nested corners stay parallel. */
   --radius-large: 20px;
