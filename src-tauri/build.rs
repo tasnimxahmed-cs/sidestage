@@ -22,6 +22,7 @@ fn main() {
         "save_strip",
         "check_strips",
         "load_strips",
+        "recognize_strips",
         "export_strips",
         "import_strips",
         "take_import",

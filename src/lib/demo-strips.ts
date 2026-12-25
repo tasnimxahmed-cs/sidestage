@@ -35,7 +35,8 @@ export function demoStrips(mixer: Map<string, Value>, send: (values: [string, Va
     ),
   };
   const answer = () => structuredClone(roster);
-  const find = (place: Place) => roster.people.find((p) => p.name === place.person)?.roles.find((r) => r.name === place.role);
+  const personIn = ({ people }: Roster, name: string) => people.find((p) => p.name === name);
+  const find = (place: Place) => personIn(roster, place.person)?.roles.find((r) => r.name === place.role);
   const taken = (names: string[], name: string) => {
     if (names.some((n) => n.toLowerCase() === name.toLowerCase())) throw new Error(`There already is a ${name}. Choose another name.`);
     return name;
@@ -116,6 +117,17 @@ export function demoStrips(mixer: Map<string, Value>, send: (values: [string, Va
           return gain ? [...values, [`/headamp/${String(gain.input).padStart(2, "0")}/gain`, (gain.target + 12) / 72]] : values;
         }),
       ),
+    recognize: async (channels) => {
+      for (const channel of channels) {
+        const place = roster.lineup[channel - 1]!;
+        const role = personIn(roster, place.person)?.roles.find(({ name }) => {
+          const seen = check([{ channel, place: { ...place, role: name } }]).channels[0]!;
+          return seen.found && !seen.changes.some((change) => change.part !== "names");
+        });
+        place.role = role?.name ?? "";
+      }
+      return answer();
+    },
     export: async () => true,
     import: async () => ({ name: "Example.json", people: 13, strips: 32 }),
     takeImport: async () => answer(),

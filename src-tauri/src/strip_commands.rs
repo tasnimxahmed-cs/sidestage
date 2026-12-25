@@ -79,6 +79,19 @@ pub async fn load_strips(
     Ok(session.send_stages(stages).await?)
 }
 
+/// After another song was loaded: puts who is on these channels now in the lineup. Sends nothing.
+#[tauri::command]
+pub async fn recognize_strips(
+    app: State<'_, App>,
+    handle: AppHandle,
+    channels: Vec<u8>,
+) -> Result<Overview, AppError> {
+    let state = complete_state(&*app.session()?).await?;
+    with_library(&handle, |library| {
+        Ok(strips::recognize(library, &channels, &state, strips::now())?.into())
+    })
+}
+
 /// False if it was cancelled.
 #[tauri::command]
 pub async fn export_strips(handle: AppHandle, window: WebviewWindow) -> Result<bool, AppError> {

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { rosterDesk } from "./roster";
 import { MixerStore, mixer } from "./store";
 import type { FileAccess, FileInfo, Part, SendReport, Value } from "./types";
 
@@ -10,6 +11,9 @@ export interface Choice {
   leftParts: ReadonlySet<Part>;
   leftGroups: ReadonlySet<string>;
 }
+
+/** What tells one channel strip from another. */
+const HEARD_AS = /^\/ch\/\d\d\/(config|preamp|gate|eq|dyn)\/|^\/headamp\//;
 
 const FRESH: Choice = { channel: 1, leftParts: new Set(), leftGroups: new Set() };
 
@@ -123,6 +127,10 @@ export class FileDesk {
   async send(channel: number, addresses: string[]) {
     this.update({ report: undefined });
     this.update({ report: await mixer().whileSending(() => this.files.send(channel, addresses)) });
+    // Faders alone do not say who is singing.
+    if (addresses.some((address) => HEARD_AS.test(address))) {
+      rosterDesk().follow(this.state.info?.kind === "preset" ? [channel] : undefined);
+    }
   }
 
   stop() {

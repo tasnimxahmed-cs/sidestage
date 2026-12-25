@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from "vitest";
-import { RosterDesk, differing, gainText, groupPeople, stripIn, withPerson } from "./roster";
+import { RosterDesk, differing, gainText, groupPeople, initRoster, stripIn, withPerson } from "./roster";
 import { initStore } from "./store";
 import type { Change, ChannelCheck, GainCheck, MixerEvent, Part, Role, Roster, StripAccess, Transport } from "./types";
 
@@ -103,4 +103,65 @@ test("a late report of progress does not look like sending again", async () => {
   expect(store.status.sending).toBeUndefined();
   await expect(store.whileSending(() => Promise.reject(new Error("no")))).rejects.toThrow("no");
   expect(store.status.sending).toBeUndefined();
+});
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** A desk that follows the store, and the channels it was asked about. */
+function following(recognize: (channels: number[]) => Promise<Roster> = async () => ROSTER) {
+  const asked: number[][] = [];
+  const desk = initRoster({ recognize: (channels: number[]) => (asked.push(channels), recognize(channels)) } as unknown as StripAccess);
+  emit({ type: "params", values: [["/-snap/index", 3]] });
+  emit({ type: "sync", done: 10, total: 10 });
+  return { desk, asked };
+}
+
+test("the lineup follows a snapshot loaded here or on another device, but not connecting or saving", async () => {
+  const { asked } = following();
+  await flush();
+  expect(asked).toEqual([]);
+
+  store.trigger("/-snap/save", 5);
+  emit({ type: "params", values: [["/-snap/index", 5]] });
+  await flush();
+  expect(asked).toEqual([]);
+
+  // Only once the mixer has been read again.
+  emit({ type: "sync", done: 0, total: 10 });
+  emit({ type: "params", values: [["/-snap/index", 6]] });
+  await flush();
+  expect(asked).toEqual([]);
+  emit({ type: "sync", done: 10, total: 10 });
+  await flush();
+  expect(asked).toEqual([Array.from({ length: 16 }, (_, i) => i + 1)]);
+
+  // The same one again: the mixer reports nothing new.
+  store.trigger("/-snap/load", 6);
+  await flush();
+  expect(asked).toHaveLength(2);
+  expect(calls.at(-1)).toBe("set");
+});
+
+test("a dropout while the lineup catches up does not lose the song", async () => {
+  let fail = true;
+  const { desk, asked } = following(async () => {
+    if (!fail) return ROSTER;
+    emit({ type: "link", link: "lost" });
+    throw new Error("The mixer does not answer.");
+  });
+  desk.follow([4]);
+  await flush();
+  expect(asked).toEqual([[4]]);
+  expect(desk.state).toMatchObject({ outdated: true });
+  expect(desk.state.roster).toBeUndefined();
+  fail = false;
+  emit({ type: "link", link: "online" });
+  await flush();
+  expect(asked).toEqual([[4], [4]]);
+  expect(desk.state).toEqual({ roster: ROSTER, outdated: false });
+  // What was loaded on one mixer says nothing about the next.
+  emit({ type: "link", link: "lost" });
+  desk.follow();
+  store.disconnect().catch(() => undefined);
+  expect(desk.state.outdated).toBe(false);
 });

@@ -3,6 +3,7 @@
 
 mod file_commands;
 mod files;
+mod recognize;
 mod strip_commands;
 mod strips;
 
@@ -236,6 +237,7 @@ pub fn run() -> tauri::Result<()> {
             strip_commands::save_strip,
             strip_commands::check_strips,
             strip_commands::load_strips,
+            strip_commands::recognize_strips,
             strip_commands::export_strips,
             strip_commands::import_strips,
             strip_commands::take_import,

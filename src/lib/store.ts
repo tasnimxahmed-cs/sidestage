@@ -35,6 +35,7 @@ export class MixerStore {
   private generation = 0;
   /** The slot this app saves to. Its number then changes, but nothing in the mix does. */
   private savedTo?: Value;
+  private songListeners = new Set<Listener>();
   readonly history = new History(this);
   status: Status = DISCONNECTED;
 
@@ -64,6 +65,12 @@ export class MixerStore {
     this.statusListeners.add(listener);
     return () => void this.statusListeners.delete(listener);
   };
+
+  /** Tells when a snapshot is being loaded, here or on another device. The mixer is still to be read again then. */
+  onSong(listener: Listener): () => void {
+    this.songListeners.add(listener);
+    return () => void this.songListeners.delete(listener);
+  }
 
   onMeters(id: number, listener: MeterListener): () => void {
     const set = this.meterListeners.get(id) ?? new Set();
@@ -101,6 +108,8 @@ export class MixerStore {
     if (address === "/-snap/load") this.history.clear();
     if (address === "/-snap/save" && this.get("/-snap/index") !== value) this.savedTo = value;
     this.send(address, value);
+    // The same snapshot again brings no news from the mixer, so it is told from here.
+    if (address === "/-snap/load") this.songListeners.forEach((listener) => listener());
   }
 
   private flush() {
@@ -182,9 +191,14 @@ export class MixerStore {
 
   private hear(address: string, value: Value) {
     this.history.heard(address, value);
-    if (address !== "/-snap/index" || this.values.get(address) === value) return;
+    const before = this.values.get(address);
+    if (address !== "/-snap/index" || before === value) return;
     // Somebody loaded a snapshot, perhaps on another device.
-    if (this.savedTo !== value) this.history.clear();
+    if (this.savedTo !== value) {
+      this.history.clear();
+      // The first one after connecting is only where the mixer already was.
+      if (before !== undefined) this.songListeners.forEach((listener) => listener());
+    }
     this.savedTo = undefined;
   }
 

@@ -25,6 +25,7 @@
     "allow-save-strip",
     "allow-check-strips",
     "allow-load-strips",
+    "allow-recognize-strips",
     "allow-export-strips",
     "allow-import-strips",
     "allow-take-import"

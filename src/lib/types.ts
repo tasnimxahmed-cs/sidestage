@@ -181,6 +181,8 @@ export interface StripAccess {
   save(load: Load, onlyThisMic: boolean): Promise<Roster>;
   check(loads: Load[]): Promise<StripCheck>;
   load(loads: Load[], seen: string): Promise<SendReport>;
+  /** Puts who is on these channels now in the lineup. Sends nothing. */
+  recognize(channels: number[]): Promise<Roster>;
   /** False if the dialog was cancelled. */
   export(): Promise<boolean>;
   /** Reads a file and keeps it aside. Undefined if the dialog was cancelled. */

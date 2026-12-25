@@ -177,7 +177,9 @@ export function Assign({ strip }: { strip: Strip }) {
   const strips = stripIn(role, place.mic);
   const seen = check?.channels[0];
   const status = !isComplete(place)
-    ? "Choose who this is, to load their strip or save one."
+    ? place.person && !place.role
+      ? "Choose a role, to load a strip or to save this one."
+      : "Choose who this is, to load their strip or save one."
     : !strips
       ? "No strip saved yet. Set the channel by hand, then press Save to This Strip."
       : !seen

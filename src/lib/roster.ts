@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { PARTS, db } from "./describe";
-import { mixer, useStatus } from "./store";
+import { type Status, mixer, useStatus } from "./store";
 import type { ChannelCheck, Load, Part, Person, Place, Role, Roster, RosterEdit, SavedStrip, StripAccess, StripCheck } from "./types";
 
 export const NOBODY: Place = { person: "", role: "", mic: "" };
@@ -13,7 +13,15 @@ export interface RosterState {
   roster?: Roster;
   /** Why there is no library, or why the last change was not saved. */
   problem?: string;
+  /** Another song was loaded, and the lineup is still that of the one before. */
+  outdated?: boolean;
 }
+
+const ALL_CHANNELS = Array.from({ length: 16 }, (_, i) => i + 1);
+
+/** Whether what the mixer is set to is known and stands still. */
+const isReady = ({ phase, link, sync, sending }: Status) =>
+  phase === "connected" && link === "online" && sync === 1 && sending === undefined;
 
 /** The library of strips. The desktop side keeps it. This shows what it answered last. */
 export class RosterDesk {
@@ -33,13 +41,13 @@ export class RosterDesk {
       this.show({ roster: await answer, problem: undefined });
       return true;
     } catch (error) {
-      this.show({ ...this.state, problem: String(error) });
+      this.show({ problem: String(error) });
       return false;
     }
   }
 
   private show(state: RosterState) {
-    this.state = state;
+    this.state = { ...this.state, ...state };
     this.listeners.forEach((listener) => listener());
   }
 
@@ -63,12 +71,53 @@ export class RosterDesk {
     return mixer().whileSending(() => this.access.load(loads, seen));
   }
 
+  private unread = new Set<number>();
+  private following = false;
+
+  /** Another song was loaded: as soon as the mixer has been read, the lineup says who is on these channels. */
+  follow(channels: readonly number[] = ALL_CHANNELS) {
+    for (const channel of channels) this.unread.add(channel);
+    this.show({ outdated: true });
+    void this.catchUp();
+  }
+
+  /** Does what is left to do, if the mixer is ready for it. */
+  catchUp = async () => {
+    // What was loaded on one mixer says nothing about the next.
+    if (mixer().status.phase !== "connected" && this.unread.size) {
+      this.unread.clear();
+      this.show({ outdated: false });
+    }
+    if (!this.unread.size || this.following || !isReady(mixer().status)) return;
+    const channels = [...this.unread];
+    this.unread.clear();
+    this.following = true;
+    try {
+      // A snapshot asked for a moment ago must be on its way first.
+      await mixer().settled();
+      this.show({ roster: await this.access.recognize(channels), problem: undefined });
+    } catch (error) {
+      // Interrupted by a dropout or by the next song: again once the mixer has been read.
+      if (!isReady(mixer().status)) for (const channel of channels) this.unread.add(channel);
+      else console.error("Could not recognize the strips:", error);
+    } finally {
+      this.following = false;
+    }
+    if (this.unread.size) void this.catchUp();
+    else this.show({ outdated: false });
+  };
+
   export = () => this.access.export();
   import = () => this.access.import();
 }
 
 let current: RosterDesk | undefined;
-export const initRoster = (access: StripAccess) => (current = new RosterDesk(access));
+export function initRoster(access: StripAccess): RosterDesk {
+  const desk = (current = new RosterDesk(access));
+  mixer().onSong(() => desk.follow());
+  mixer().subscribeStatus(() => void desk.catchUp());
+  return desk;
+}
 export function rosterDesk(): RosterDesk {
   if (!current) throw new Error("The strips are not ready.");
   return current;
@@ -92,8 +141,10 @@ const WATCHED = /^\/ch\/\d\d\/(config|preamp|gate|eq|dyn)\/|^\/headamp\/\d\d\/ga
  * answered, so that nothing is shown on a guess.
  */
 export function useStripCheck(loads: Load[], roster: Roster | undefined) {
-  const { phase, link, sync, sending } = useStatus();
-  const ready = phase === "connected" && link === "online" && sync === 1 && sending === undefined;
+  const desk = rosterDesk();
+  const { outdated } = useSyncExternalStore(desk.subscribe, () => desk.state);
+  // Nothing can be loaded from the lineup of the song before.
+  const ready = isReady(useStatus()) && !outdated;
   const key = JSON.stringify(loads);
   const [answer, setAnswer] = useState<{ key: string; check: StripCheck }>();
   const [problem, setProblem] = useState<string>();

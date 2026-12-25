@@ -32,6 +32,7 @@ const desktop: Transport = {
     save: ({ channel, place }, onlyThisMic) => invoke("save_strip", { channel, place, onlyThisMic }),
     check: (loads) => invoke("check_strips", { loads }),
     load: (loads, seen) => invoke("load_strips", { loads, seen }),
+    recognize: (channels) => invoke("recognize_strips", { channels }),
     export: () => invoke("export_strips"),
     import: async () => (await invoke<{ name: string; people: number; strips: number } | null>("import_strips")) ?? undefined,
     takeImport: () => invoke("take_import"),

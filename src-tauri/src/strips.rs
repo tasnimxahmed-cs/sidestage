@@ -16,6 +16,7 @@ use xr18_core::session::{MixerState, Stage};
 use crate::files::{
     Difference, FileProblem, channel_base, mixer_value, name_of, replace_file, to_stages,
 };
+use crate::recognize;
 
 const FILE: &str = "strips.json";
 const BACKUPS: &str = "Strip Backups";
@@ -156,6 +157,24 @@ pub fn write_export(path: &Path, roster: &Roster) -> Result<(), StripProblem> {
     replace_file(path, &roster.to_bytes()).map_err(StripProblem::Unwritable)
 }
 
+/// Lets the lineup say who is on these channels now. Saved only if that is somebody else.
+pub fn recognize(
+    library: &Library,
+    channels: &[u8],
+    state: &MixerState,
+    now: u64,
+) -> Result<Roster, StripProblem> {
+    let roster = library.read()?;
+    let lineup = recognize::lineup(&roster, channels, state)?;
+    if lineup == roster.lineup {
+        return Ok(roster);
+    }
+    library.change(now, false, |roster| {
+        roster.lineup = lineup;
+        Ok(())
+    })
+}
+
 /// Seconds since 1970.
 pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs())
@@ -276,7 +295,7 @@ struct GainCheck {
 }
 
 /// The microphone input a channel listens to.
-fn input_of(channel: u8, state: &MixerState) -> Option<usize> {
+pub fn input_of(channel: u8, state: &MixerState) -> Option<usize> {
     let read = |leaf: &str| mixer_value(state, &format!("/ch/{channel:02}/{leaf}"));
     if read("preamp/rtnsw") != Some(Value::Int(0)) {
         return None;
@@ -287,13 +306,13 @@ fn input_of(channel: u8, state: &MixerState) -> Option<usize> {
     }
 }
 
-fn gain_of(input: usize, state: &MixerState) -> Option<f64> {
+pub fn gain_of(input: usize, state: &MixerState) -> Option<f64> {
     let address = format!("/headamp/{input:02}/gain");
     compare::decibels(&address, mixer_value(state, &address))
 }
 
 /// What a strip would change on a channel, without the gain.
-fn strip_changes(strip: &Document, base: &str, state: &MixerState) -> Vec<Change> {
+pub fn strip_changes(strip: &Document, base: &str, state: &MixerState) -> Vec<Change> {
     let mut changes = compare::changes(strip, base, |address| mixer_value(state, address));
     changes.retain(|change| PARTS.contains(&change.part));
     changes
