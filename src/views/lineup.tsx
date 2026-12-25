@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { db, plural } from "../lib/describe";
-import { day, differing, isComplete, roleIn, rosterDesk, stripIn, useLoads, useRoster, useStripCheck } from "../lib/roster";
+import { day, differing, groupPeople, isComplete, personIn, roleIn, rosterDesk, stripIn, useLoads, useRoster, useStripCheck } from "../lib/roster";
 import { useSending, useStatus } from "../lib/store";
 import { channels, type Strip } from "../lib/strips";
 import type { ChannelCheck, Place, Role, Roster, RosterEntry } from "../lib/types";
@@ -113,7 +113,7 @@ function Channels({ roster, onOpen }: { roster: Roster; onOpen(strip: Strip): vo
             void all.start(loads);
           }}
         >
-          {differ ? `Load ${plural(differ, "Strip")}` : "Nothing to Load"}
+          {differ ? `Load ${plural(differ, "Strip")}` : loads.length && !check ? "Comparing…" : "Nothing to Load"}
         </button>
       </footer>
       {all.dialog}
@@ -125,9 +125,8 @@ function Channels({ roster, onOpen }: { roster: Roster; onOpen(strip: Strip): vo
 /* ---- People and gains -------------------------------------------------------- */
 
 /** A gain to read or to type. An empty box forgets it. */
-function GainCell({ role, place }: { role: Role; place: Place }) {
+function GainBox({ role, place }: { role: Role; place: Place }) {
   const gain = role.gains.find((g) => g.mic === place.mic);
-  const own = role.own.some(([mic]) => mic === place.mic);
   const text = gain ? String(Number(gain.db.toFixed(1))) : "";
   const [draft, setDraft] = useState<string>();
   const save = () => {
@@ -140,7 +139,8 @@ function GainCell({ role, place }: { role: Role; place: Place }) {
     void rosterDesk().edit({ type: "setGain", place, db: typed === "" ? null : Math.round(value * 2) / 2 });
   };
   return (
-    <td>
+    <label className="gain-field">
+      <span title={place.mic}>{place.mic}</span>
       <input
         className="gain-box"
         aria-label={`Gain of ${place.person}, ${place.role} on ${place.mic}, in dB`}
@@ -156,8 +156,7 @@ function GainCell({ role, place }: { role: Role; place: Place }) {
           if (event.key === "Escape") setDraft(undefined);
         }}
       />
-      {own && <small className="quiet">Own Strip</small>}
-    </td>
+    </label>
   );
 }
 
@@ -189,11 +188,15 @@ function Versions({ place, role }: { place: Place; role: Role }) {
 const nameOfEntry = (entry: RosterEntry) => (entry.kind === "mic" ? entry.mic : entry.kind === "person" ? entry.person : entry.role);
 
 /** Renames or removes a person, role or mic. A role shows its versions too. */
-function EntryDialog({ entry, roster, onClose }: { entry: RosterEntry; roster: Roster; onClose(): void }) {
+function EntryDialog({ entry, roster, onRenamed, onClose }: { entry: RosterEntry; roster: Roster; onRenamed(name: string): void; onClose(): void }) {
   const old = nameOfEntry(entry);
   const [name, setName] = useState(old);
   const [removing, setRemoving] = useState(false);
   const role = entry.kind === "role" ? roleIn(roster, { person: entry.person, role: entry.role, mic: "" }) : undefined;
+  const rename = async () => {
+    const next = name.trim();
+    if (next !== old && (await rosterDesk().edit({ type: "rename", entry, name: next }))) onRenamed(next);
+  };
   if (removing) {
     const what =
       entry.kind === "mic" ? "Its gains go with it, for everyone." : entry.kind === "person" ? "All their strips and gains go with them." : "Its strip and gains go with it.";
@@ -209,7 +212,7 @@ function EntryDialog({ entry, roster, onClose }: { entry: RosterEntry; roster: R
       title={entry.kind === "role" ? `${entry.person}, ${old}` : old}
       action="Save"
       ready={name.trim() !== ""}
-      onConfirm={() => name.trim() !== old && void rosterDesk().edit({ type: "rename", entry, name: name.trim() })}
+      onConfirm={() => void rename()}
       onClose={() => !removing && onClose()}
     >
       <label className="field">
@@ -224,82 +227,143 @@ function EntryDialog({ entry, roster, onClose }: { entry: RosterEntry; roster: R
   );
 }
 
+function RoleRow({ person, role, mics, onEdit }: { person: string; role: Role; mics: string[]; onEdit(): void }) {
+  const own = role.own.map(([mic]) => mic).join(", ");
+  return (
+    <li className="gain-role">
+      <span className="gain-role-name">
+        <strong title={role.name}>{role.name}</strong>
+        <small className="quiet">{role.strip ? day(role.strip.saved) : own ? "" : "No Strip"}</small>
+        {own && <small className="quiet">Own Strip: {own}</small>}
+      </span>
+      <span className="gain-fields">
+        {mics.map((mic) => (
+          <GainBox key={mic} role={role} place={{ person, role: role.name, mic }} />
+        ))}
+      </span>
+      <button className="toggle" aria-label={`Edit ${role.name}`} title="Rename, Remove or Earlier Versions" onClick={onEdit}>
+        Edit
+      </button>
+    </li>
+  );
+}
+
+/** One person at a time, so the page stays as short as that person's roles however many people there are. */
 function People({ roster }: { roster: Roster }) {
+  const [picked, setPicked] = useState("");
+  const [find, setFind] = useState("");
+  const [listing, setListing] = useState(false);
   const [editing, setEditing] = useState<RosterEntry>();
   const [adding, setAdding] = useState<{ title: string; save(name: string): Promise<boolean> }>();
   const { mics, people } = roster;
-  const add = (type: "addPerson" | "addMic", title: string) => setAdding({ title, save: (name) => rosterDesk().edit({ type, name }) });
+  const { here, others } = groupPeople(roster, find);
+  const person = personIn(roster, picked) ?? groupPeople(roster).here[0]?.person ?? people[0];
+  const addPerson = async (name: string) => {
+    const added = await rosterDesk().edit({ type: "addPerson", name });
+    if (added) {
+      setFind("");
+      setPicked(name);
+    }
+    return added;
+  };
+  const places = person
+    ? roster.lineup.flatMap((place, i) => (place.person === person.name ? [`Channel ${i + 1}${place.role && `: ${place.role}`}`] : []))
+    : [];
   return (
     <>
-      <div className="lineup-list">
-        {people.length === 0 && <p className="quiet">Nobody yet. Add a person here or on a channel, or import a file of strips.</p>}
-        {(people.length > 0 || mics.length > 0) && (
-          <table className="gains">
-            <thead>
-              <tr>
-                <th scope="col">Person</th>
-                <th scope="col">Role</th>
-                <th scope="col">Strip Saved</th>
-                {mics.map((mic) => (
-                  <th key={mic} scope="col">
-                    <button className="gains-name" title={`Rename or Remove ${mic}`} onClick={() => setEditing({ kind: "mic", mic })}>
-                      {mic}
-                    </button>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            {people.map((person) => (
-              <tbody key={person.name}>
-                {[...person.roles, undefined].map((role, i) => (
-                  <tr key={role?.name ?? ""}>
-                    {i === 0 && (
-                      <th scope="rowgroup" rowSpan={person.roles.length + 1}>
-                        <button className="gains-name" title={`Rename or Remove ${person.name}`} onClick={() => setEditing({ kind: "person", person: person.name })}>
-                          {person.name}
-                        </button>
-                      </th>
-                    )}
-                    {role ? (
-                      <>
-                        <td>
-                          <button className="gains-name" title="Rename, Remove or Earlier Versions" onClick={() => setEditing({ kind: "role", person: person.name, role: role.name })}>
-                            {role.name}
-                          </button>
-                        </td>
-                        <td className="quiet">{role.strip ? day(role.strip.saved) : role.own.length ? "Per Mic" : "No Strip"}</td>
-                        {mics.map((mic) => (
-                          <GainCell key={mic} role={role} place={{ person: person.name, role: role.name, mic }} />
-                        ))}
-                      </>
-                    ) : (
-                      <td colSpan={2 + mics.length}>
-                        <button
-                          className="gains-name quiet"
-                          onClick={() => setAdding({ title: `New Role for ${person.name}`, save: (name) => rosterDesk().edit({ type: "addRole", person: person.name, name }) })}
-                        >
-                          + Role
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            ))}
-          </table>
+      <div className="people">
+        <nav className="people-list" aria-label="People">
+          <input type="search" className="people-find" aria-label="Find Person or Role" placeholder="Find Person or Role" value={find} onChange={(event) => setFind(event.target.value)} />
+          <div className="people-names">
+            {[
+              { label: "In the Lineup", group: here },
+              { label: here.length ? "Others" : "Everyone", group: others },
+            ].map(
+              ({ label, group }) =>
+                group.length > 0 && (
+                  <section key={label} className="picker-section" aria-label={label}>
+                    <h2>{label}</h2>
+                    {group.map(({ person: { name }, channels: on }) => (
+                      <button key={name} className="picker-item" title={name} aria-current={name === person?.name} onClick={() => setPicked(name)}>
+                        {on.length > 0 && <span className="route-number">{on.join(", ")}</span>}
+                        <span className="picker-name">{name}</span>
+                      </button>
+                    ))}
+                  </section>
+                ),
+            )}
+            {find && !here.length && !others.length && <p className="quiet">Nobody found.</p>}
+          </div>
+        </nav>
+        {person ? (
+          <section className="people-one" key={person.name} aria-label={person.name}>
+            <header>
+              <h2 title={person.name}>{person.name}</h2>
+              <p className="quiet">{places.length ? places.join(", ") : "Not in the Lineup"}</p>
+              <button className="toggle" title="Rename or Remove" aria-label={`Edit ${person.name}`} onClick={() => setEditing({ kind: "person", person: person.name })}>
+                Edit
+              </button>
+              <button
+                className="toggle"
+                onClick={() => setAdding({ title: `New Role for ${person.name}`, save: (name) => rosterDesk().edit({ type: "addRole", person: person.name, name }) })}
+              >
+                New Role
+              </button>
+            </header>
+            {person.roles.length === 0 && <p className="quiet">No roles yet. Add one, for example Solo or VP.</p>}
+            <ul>
+              {person.roles.map((role) => (
+                <RoleRow key={role.name} person={person.name} role={role} mics={mics} onEdit={() => setEditing({ kind: "role", person: person.name, role: role.name })} />
+              ))}
+            </ul>
+          </section>
+        ) : (
+          <p className="quiet">Nobody yet. Add a person here or on a channel, or import a file of strips.</p>
         )}
       </div>
       <footer className="lineup-foot">
         <p className="quiet">Gains in dB for each mic. Changing one here does not change the mixer.</p>
-        <button className="button" onClick={() => add("addMic", "New Mic")}>
-          New Mic
+        <button className="button" onClick={() => setListing(true)}>
+          Mics
         </button>
-        <button className="button" onClick={() => add("addPerson", "New Person")}>
+        <button className="button" onClick={() => setAdding({ title: "New Person", save: addPerson })}>
           New Person
         </button>
       </footer>
+      {listing && (
+        <Confirm title="Mics" action="Done" onClose={() => setListing(false)}>
+          <p className="quiet">{mics.length ? "Choose one to rename or remove it." : "No mics yet."}</p>
+          <div className="mic-list">
+            {mics.map((mic) => (
+              <button
+                key={mic}
+                type="button"
+                className="toggle"
+                onClick={() => {
+                  setListing(false);
+                  setEditing({ kind: "mic", mic });
+                }}
+              >
+                {mic}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="button versions-remove"
+            onClick={() => {
+              setListing(false);
+              setAdding({ title: "New Mic", save: (name) => rosterDesk().edit({ type: "addMic", name }) });
+            }}
+          >
+            New Mic
+          </button>
+        </Confirm>
+      )}
       {adding && <NameDialog title={adding.title} onSave={adding.save} onClose={() => setAdding(undefined)} />}
-      {editing && <EntryDialog entry={editing} roster={roster} onClose={() => setEditing(undefined)} />}
+      {editing && (
+        <EntryDialog entry={editing} roster={roster} onRenamed={(name) => editing.kind === "person" && setPicked(name)} onClose={() => setEditing(undefined)} />
+      )}
     </>
   );
 }

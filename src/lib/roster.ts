@@ -100,6 +100,8 @@ export function useStripCheck(loads: Load[], roster: Roster | undefined) {
   const round = useRef(0);
 
   useEffect(() => {
+    // After sending or a dropout the mixer is read again. Until then the last answer may no longer be true.
+    if (!ready) setAnswer(undefined);
     if (!ready || !roster || key === "[]") return;
     const ask = async () => {
       const mine = ++round.current;
@@ -125,7 +127,7 @@ export function useStripCheck(loads: Load[], roster: Roster | undefined) {
     };
   }, [ready, roster, key]);
 
-  return { check: answer?.key === key ? answer.check : undefined, problem: ready ? problem : undefined };
+  return { check: ready && answer?.key === key ? answer.check : undefined, problem: ready ? problem : undefined };
 }
 
 /** The same array for as long as it says the same. */
@@ -139,6 +141,18 @@ export const useLoads = (loads: Load[]) => {
 export const personIn = (roster: Roster, name: string): Person | undefined => roster.people.find((p) => p.name === name);
 export const roleIn = (roster: Roster, place: Place): Role | undefined =>
   personIn(roster, place.person)?.roles.find((role) => role.name === place.role);
+
+/** Everyone whose name or role has these letters: who is in the lineup first, by channel, then the others by name. */
+export function groupPeople({ people, lineup }: Roster, find = "") {
+  const letters = find.trim().toLowerCase();
+  const found = people
+    .filter(({ name, roles }) => [name, ...roles.map((role) => role.name)].some((text) => text.toLowerCase().includes(letters)))
+    .map((person) => ({ person, channels: lineup.flatMap((place, i) => (place.person === person.name ? [i + 1] : [])) }));
+  return {
+    here: found.filter((p) => p.channels.length).sort((a, b) => a.channels[0]! - b.channels[0]!),
+    others: found.filter((p) => !p.channels.length).sort((a, b) => a.person.name.localeCompare(b.person.name)),
+  };
+}
 
 /** The strip a place uses: its microphone's own, or the one for all of them. */
 export function stripIn(role: Role | undefined, mic: string): { strip: SavedStrip; own: boolean } | undefined {

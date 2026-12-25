@@ -460,19 +460,29 @@ h2 {
   list-style: none;
 }
 
+/* Rows give up height before the page has to scroll. */
+ul.lineup-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(34px, 44px);
+  gap: 4px;
+}
+
 .lineup-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 44px;
   padding: 0 8px 0 4px;
-  margin-bottom: 4px;
   border-radius: var(--radius-medium);
   background: var(--surface);
 }
 
 .lineup-row select {
-  height: 34px;
+  height: min(34px, 100% - 4px);
+}
+
+.lineup-row .toggle {
+  height: min(32px, 100% - 4px);
 }
 
 .lineup-name {
@@ -505,51 +515,163 @@ h2 {
   white-space: nowrap;
 }
 
-.gains {
-  border-collapse: separate;
-  border-spacing: 0 4px;
+/* A list of people beside one person. Only the names, or that person's roles, ever scroll. */
+.people {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 14px;
 }
 
-.gains thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--floor);
-  color: var(--text-quiet);
+.people-list {
+  flex: none;
+  width: 212px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.gains th,
-.gains td {
-  height: 40px;
+.people-find {
+  flex: none;
+  height: 34px;
   padding: 0 12px;
-  text-align: left;
-  vertical-align: middle;
-  font-weight: 450;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+  background: var(--well);
+}
+
+.people-names {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.people-names .picker-section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.people-names h2 {
+  grid-column: 1 / -1;
+}
+
+.people-names .picker-item {
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.people-names .picker-item:focus-visible {
+  outline-offset: -3px;
+}
+
+.people-names .route-number {
+  width: auto;
+  min-width: 16px;
+}
+
+.people-one {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.people-one header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+}
+
+.people-one h2 {
+  font-size: var(--size-large);
+}
+
+.people-one h2,
+.people-one header p {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.gains tbody th {
-  vertical-align: top;
-  padding-top: 8px;
-  font-weight: 650;
+.people-one header p {
+  flex: 1 1 0;
 }
 
-.gains tbody tr > * {
+.people-one ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 500px), 1fr));
+  align-content: start;
+  gap: 4px 6px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+.gain-role {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px 7px 14px;
+  border-radius: var(--radius-medium);
   background: var(--surface);
 }
 
-.gains-name:hover {
-  text-decoration: underline;
+.gain-role-name {
+  flex: 1 1 0;
+  min-width: 78px;
+  display: grid;
+  line-height: 1.3;
+}
+
+.gain-role-name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* More mics than fit go to a second line. */
+.gain-fields {
+  flex: 0 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gain-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-width: 62px;
+  max-width: 96px;
+  font-size: var(--size-small);
+  color: var(--text-quiet);
+}
+
+.gain-field span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .gain-box {
-  width: 64px;
+  /* As wide as the name of the mic above it. */
+  width: 0;
+  min-width: 100%;
   height: 32px;
-  margin-right: 6px;
   padding: 0 8px;
   border: 1px solid var(--edge);
   border-radius: var(--radius-small);
   background: var(--well);
+  color: var(--text);
+  font-size: var(--size-body);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -575,6 +697,40 @@ h2 {
 
 .versions-remove {
   justify-self: start;
+}
+
+.mic-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (width >= 1000px) {
+  .people-list {
+    width: 280px;
+  }
+}
+
+@media (width >= 1600px) {
+  .people-list {
+    width: 420px;
+  }
+  .people-names .picker-section {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (width < 720px) {
+  .people {
+    flex-direction: column;
+  }
+  .people-list {
+    width: auto;
+    max-height: 45%;
+  }
+  .people-names .picker-section {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  }
 }
 
 /* Two lines from the start where it needs them, so that nothing below moves when the comparison arrives. */

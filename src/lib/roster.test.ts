@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from "vitest";
-import { RosterDesk, differing, gainText, stripIn, withPerson } from "./roster";
+import { RosterDesk, differing, gainText, groupPeople, stripIn, withPerson } from "./roster";
 import { initStore } from "./store";
 import type { Change, ChannelCheck, GainCheck, MixerEvent, Part, Role, Roster, StripAccess, Transport } from "./types";
 
@@ -30,6 +30,19 @@ test("the next person keeps the role and the mic that is on the channel", () => 
   expect(withPerson(ROSTER, { person: "One", role: "Bass", mic: "" }, "Two")).toEqual({ person: "Two", role: "Ensemble", mic: "" });
   expect(withPerson(ROSTER, { person: "", role: "", mic: "" }, "One")).toEqual({ person: "One", role: "Solo", mic: "Wireless" });
   expect(withPerson(ROSTER, { person: "One", role: "Solo", mic: "Wired" }, "New")).toEqual({ person: "New", role: "", mic: "Wired" });
+});
+
+test("people are listed by channel, then by name, and found by name or role", () => {
+  const nobody = { person: "", role: "", mic: "" };
+  const roster: Roster = { ...ROSTER, lineup: [nobody, { ...nobody, person: "Two" }, { ...nobody, person: "One" }, { ...nobody, person: "Two" }] };
+  const names = (find?: string) => {
+    const { here, others } = groupPeople(roster, find);
+    return [here.map((p) => `${p.person.name} ${p.channels.join("+")}`), others.map((p) => p.person.name)];
+  };
+  expect(names()).toEqual([["Two 2+4", "One 3"], ["New"]]);
+  expect(names(" bass ")).toEqual([["One 3"], []]);
+  expect(names("ne")).toEqual([["One 3"], ["New"]]);
+  expect(groupPeople(ROSTER).others.map((p) => p.person.name)).toEqual(["New", "One", "Two"]);
 });
 
 test("a mic's own strip comes before the one for every mic", () => {
