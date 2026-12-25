@@ -1051,7 +1051,7 @@ input.readout {
 
 .snapshot-stage {
   display: grid;
-  grid-template-columns: 1fr 1.3fr 1.5fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   min-height: clamp(96px, 24vh, 190px);
 }
@@ -1065,7 +1065,7 @@ input.readout {
   min-width: 0;
   padding: 14px 22px;
   border-radius: var(--radius-large);
-  text-align: left;
+  text-align: center;
 }
 
 .snapshot-stage strong {
@@ -1158,6 +1158,19 @@ input.readout {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.snapshot-rename {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  margin-left: -9px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-small);
+  background: var(--well);
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .snapshot[aria-current="true"] {

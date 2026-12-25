@@ -1,9 +1,12 @@
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { useFile } from "../lib/files";
 import { mixer, useNumber } from "../lib/store";
 import { snapshotName } from "../lib/strips";
 import { Confirm, useEditable } from "../ui/controls";
 
+const printable = (text: string) => text.replace(/[^\x20-\x7e]/g, "");
+/** The longest name the mixer keeps for a snapshot. */
+const NAME_LIMIT = 31;
 const SLOTS = Array.from({ length: 64 }, (_, i) => i + 1);
 
 function useSnapshotNames(): string[] {
@@ -21,6 +24,29 @@ function useSnapshotNames(): string[] {
   ).split("\n");
 }
 
+/** Changes a snapshot's name where it stands. An empty name is not taken: the slot would look free. */
+function Rename({ name, onDone }: { name: string; onDone(name?: string): void }) {
+  const [draft, setDraft] = useState(name);
+  const cancelled = useRef(false);
+  return (
+    <input
+      className="snapshot-rename"
+      autoFocus
+      aria-label={`New name for ${name}`}
+      value={draft}
+      maxLength={NAME_LIMIT}
+      onFocus={(event) => event.target.select()}
+      onChange={(event) => setDraft(printable(event.target.value))}
+      onBlur={() => onDone(cancelled.current ? undefined : draft.trim() || undefined)}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== "Escape") return;
+        cancelled.current = event.key === "Escape";
+        event.currentTarget.blur();
+      }}
+    />
+  );
+}
+
 export function SnapshotsView() {
   const names = useSnapshotNames();
   const current = useNumber("/-snap/index");
@@ -30,6 +56,7 @@ export function SnapshotsView() {
   const [selected, setSelected] = useState<number>();
   const [showEmpty, setShowEmpty] = useState(false);
   const [saving, setSaving] = useState<string>();
+  const [renaming, setRenaming] = useState<number>();
 
   const nameOfSlot = (slot: number) => names[slot - 1] ?? "";
   const used = SLOTS.filter(nameOfSlot);
@@ -42,6 +69,10 @@ export function SnapshotsView() {
   const save = (slot: number, name: string) => {
     mixer().set("/-snap/name", name);
     mixer().trigger("/-snap/save", slot);
+  };
+  const rename = (slot: number, name?: string) => {
+    if (name && name !== nameOfSlot(slot)) mixer().set(snapshotName(slot), name);
+    setRenaming(undefined);
   };
   const visible = showEmpty ? SLOTS : used;
 
@@ -68,6 +99,13 @@ export function SnapshotsView() {
         </label>
         <button
           className="button"
+          disabled={!editable || !selected || !nameOfSlot(selected)}
+          onClick={() => setRenaming(selected)}
+        >
+          Rename
+        </button>
+        <button
+          className="button"
           disabled={!editable || !selected || sending}
           onClick={() => selected && setSaving(nameOfSlot(selected))}
         >
@@ -84,15 +122,22 @@ export function SnapshotsView() {
       <ol className="snapshot-list">
         {visible.map((slot) => (
           <li key={slot}>
-            <button
-              className="snapshot"
-              aria-pressed={slot === selected}
-              aria-current={slot === current}
-              onClick={() => setSelected(slot === selected ? undefined : slot)}
-            >
-              <span className="snapshot-slot">{slot}</span>
-              <span className="snapshot-name">{nameOfSlot(slot) || "Empty"}</span>
-            </button>
+            {slot === renaming && editable ? (
+              <div className="snapshot" aria-current={slot === current}>
+                <span className="snapshot-slot">{slot}</span>
+                <Rename name={nameOfSlot(slot)} onDone={(name) => rename(slot, name)} />
+              </div>
+            ) : (
+              <button
+                className="snapshot"
+                aria-pressed={slot === selected}
+                aria-current={slot === current}
+                onClick={() => setSelected(slot === selected ? undefined : slot)}
+              >
+                <span className="snapshot-slot">{slot}</span>
+                <span className="snapshot-name">{nameOfSlot(slot) || "Empty"}</span>
+              </button>
+            )}
           </li>
         ))}
         {visible.length === 0 && <li className="snapshot-none">No snapshots yet. Turn on Show Empty Slots to save one.</li>}
@@ -108,8 +153,8 @@ export function SnapshotsView() {
             Name
             <input
               value={saving}
-              maxLength={31}
-              onChange={(event) => setSaving(event.target.value.replace(/[^\x20-\x7e]/g, ""))}
+              maxLength={NAME_LIMIT}
+              onChange={(event) => setSaving(printable(event.target.value))}
             />
           </label>
         </Confirm>

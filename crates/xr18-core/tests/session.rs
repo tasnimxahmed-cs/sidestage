@@ -174,6 +174,25 @@ async fn recalling_a_snapshot_updates_everything() {
     assert_eq!(client.seen["/ch/01/mix/on"], Value::Int(1));
 }
 
+/// On the simulator. Whether a real mixer keeps the new name is on the hardware list.
+#[tokio::test]
+async fn renaming_a_snapshot_saves_and_loads_nothing() {
+    let sim = sim().await;
+    let mut client = Client::to(&sim).await;
+    client.synced().await;
+    client.session.set(FADER, Value::Float(0.11)).unwrap();
+    client.session.set("/-snap/04/name", Value::Text("Encore".into())).unwrap();
+    client.idle(Duration::from_millis(400)).await;
+    assert_eq!(sim.get("/-snap/04/name"), Some(Value::Text("Encore".into())));
+    assert_eq!(sim.get("/-snap/index"), Some(Value::Int(2)));
+    assert_eq!(client.seen["/-snap/index"], Value::Int(2));
+    // Had it saved the present mix there, channel 2 would still be on after loading.
+    client.session.set("/-snap/load", Value::Int(4)).unwrap();
+    client.param("/-snap/index", Value::Int(4)).await;
+    client.synced().await;
+    assert_eq!(client.seen["/ch/02/mix/on"], Value::Int(0));
+}
+
 #[tokio::test]
 async fn meters_keep_flowing_past_the_mixers_ten_second_limit() {
     let sim = sim().await;
