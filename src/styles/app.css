@@ -82,12 +82,18 @@ h2 {
   padding: 10px var(--pad);
 }
 
+.topbar-start {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+/* Only as wide as the name: an empty bar must not disconnect anyone. */
 .mixer-status {
   display: flex;
   align-items: center;
   gap: 9px;
   min-width: 0;
-  flex: 1 1 0;
   height: 38px;
   font-weight: 650;
 }
@@ -681,7 +687,8 @@ input.readout {
   }
 }
 
-@container strip (width >= 92px) {
+/* Leaves 38px for the number, enough for "-10.5". */
+@container strip (width >= 108px) {
   .strip-level {
     grid-template: "down readout up" / 30px 1fr 30px;
     align-items: center;
@@ -1578,8 +1585,10 @@ input.readout {
     flex-wrap: wrap;
     row-gap: 6px;
   }
-  .mixer-status {
+  .topbar-start {
     flex: 1 1 100%;
+  }
+  .mixer-status {
     height: 26px;
   }
   .topbar-end {

@@ -4,12 +4,13 @@ import { DeskContext } from "../lib/store";
 import { channels, type Strip } from "../lib/strips";
 import { Toggle } from "../ui/controls";
 import { ChannelView } from "./channel";
-import { MixerView } from "./mixer";
+import { MixerView, START_PLACE } from "./mixer";
 
 /** The normal views, on a file. Nothing here can reach the mixer. */
 export function EditView({ onDone, lost }: { onDone(): void; lost: boolean }) {
   const { info } = useFile();
   const [strip, setStrip] = useState<Strip>();
+  const [place, setPlace] = useState(START_PLACE);
   const [problem, setProblem] = useState<string>();
   if (!info) return null;
   const scene = info.kind === "scene";
@@ -78,7 +79,7 @@ export function EditView({ onDone, lost }: { onDone(): void; lost: boolean }) {
           ) : strip ? (
             <ChannelView strip={strip} onPick={setStrip} />
           ) : (
-            <MixerView onOpen={setStrip} />
+            <MixerView place={place} onPlace={setPlace} onOpen={setStrip} />
           )}
         </main>
       </div>

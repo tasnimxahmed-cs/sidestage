@@ -32,10 +32,26 @@ function SendButton({ strip, active, onClick }: { strip: Strip; active: boolean;
   );
 }
 
-export function MixerView({ onOpen }: { onOpen(strip: Strip): void }) {
-  const [layerId, setLayerId] = useState<LayerId>("inputs");
-  const [send, setSend] = useState<string>();
-  const [page, setPage] = useState(0);
+/** What the Mixer shows. Its owner keeps it, so looking at another tab forgets nothing. */
+export interface MixerPlace {
+  layer: LayerId;
+  /** The send the faders set. Left out for the main mix. */
+  send?: string;
+  page: number;
+}
+
+export const START_PLACE: MixerPlace = { layer: "inputs", page: 0 };
+
+export function MixerView({
+  place,
+  onPlace,
+  onOpen,
+}: {
+  place: MixerPlace;
+  onPlace(place: MixerPlace): void;
+  onOpen(strip: Strip): void;
+}) {
+  const { layer: layerId, send, page } = place;
   const { ref, fits } = usePageSize();
 
   const layer = layers.find((l) => l.id === layerId) ?? layers[0];
@@ -55,10 +71,7 @@ export function MixerView({ onOpen }: { onOpen(strip: Strip): void }) {
               key={l.id}
               className="segment"
               aria-pressed={l.id === layerId}
-              onClick={() => {
-                setLayerId(l.id);
-                setPage(0);
-              }}
+              onClick={() => onPlace({ ...place, layer: l.id, page: 0 })}
             >
               {l.label}
             </button>
@@ -70,7 +83,7 @@ export function MixerView({ onOpen }: { onOpen(strip: Strip): void }) {
               const label = `${first} to ${first + strips.length - 1}`;
               first += strips.length;
               return (
-                <button key={i} className="segment" aria-pressed={i === shownPage} onClick={() => setPage(i)}>
+                <button key={i} className="segment" aria-pressed={i === shownPage} onClick={() => onPlace({ ...place, page: i })}>
                   {label}
                 </button>
               );
@@ -80,7 +93,7 @@ export function MixerView({ onOpen }: { onOpen(strip: Strip): void }) {
         {canShowSends && (
           <div className="segments segments-sends" role="group" aria-label="What the faders control">
             <span className="segments-label">Faders set</span>
-            <button className="segment" aria-pressed={!activeSend} onClick={() => setSend(undefined)}>
+            <button className="segment" aria-pressed={!activeSend} onClick={() => onPlace({ ...place, send: undefined })}>
               Main mix
             </button>
             {sendTargets.map((t) => (
@@ -88,7 +101,7 @@ export function MixerView({ onOpen }: { onOpen(strip: Strip): void }) {
                 key={t.send}
                 strip={t.strip}
                 active={t.send === activeSend}
-                onClick={() => setSend(t.send)}
+                onClick={() => onPlace({ ...place, send: t.send })}
               />
             ))}
           </div>

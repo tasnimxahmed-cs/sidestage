@@ -17,15 +17,18 @@ test("levels read the way an engineer writes them", () => {
   expect(formatDb(-90)).toBe("-∞");
   expect(formatDb(-0.01)).toBe("0.0");
   expect(formatDb(3)).toBe("+3.0");
-  expect(formatDb(-24.2)).toBe("-24");
+  expect(formatDb(-10.5)).toBe("-10.5");
+  expect(formatDb(-60)).toBe("-60.0");
+  expect(formatDb(-72.4)).toBe("-72");
 });
 
 test("typed levels are understood or refused", () => {
   expect(parseDb("-6")).toBe(-6);
   expect(parseDb(" +3 dB ")).toBe(3);
+  expect(parseDb("-7,5")).toBe(-7.5);
   expect(parseDb("off")).toBe(-90);
   expect(parseDb("40")).toBe(10);
-  for (const bad of ["", "loud", "1e9", "--3", "-"]) expect(parseDb(bad)).toBeUndefined();
+  for (const bad of ["", "loud", "1e9", "--3", "-", "1,2,3"]) expect(parseDb(bad)).toBeUndefined();
 });
 
 test("every scale converts both ways", () => {

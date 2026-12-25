@@ -40,7 +40,7 @@ export function EqThumbnail({ strip }: { strip: Strip }) {
   const on = useNumber(`${strip.base}/eq/on`) === 1;
   return (
     <svg className="eq-thumbnail" data-on={on} viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true">
-      <path d={curvePath(bands, 100, 36, 40)} />
+      {bands.length > 0 && <path d={curvePath(bands, 100, 36, 40)} />}
     </svg>
   );
 }
@@ -120,6 +120,7 @@ export function EqGraph({
             aria-label={`Band ${i + 1}, ${formatHz(band.frequency)}, ${band.gain.toFixed(1)} dB`}
             style={{ left: `${xOf(band.frequency) * 100}%`, top: `${yOf(isCut ? 0 : band.gain) * 100}%` }}
             onClick={() => onSelect(i)}
+            onDoubleClick={() => editable && !isCut && desk.set(`${strip.base}/eq/${i + 1}/g`, 0.5)}
             onPointerDown={(event) => {
               const box = area.current?.getBoundingClientRect();
               if (!box) return;

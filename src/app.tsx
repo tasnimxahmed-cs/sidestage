@@ -3,12 +3,12 @@ import { clearMeters } from "./lib/meter-loop";
 import { recall, remember } from "./lib/prefs";
 import { mixer, useAnyOn, useStatus } from "./lib/store";
 import { allStrips, channels, type Strip } from "./lib/strips";
-import { Toggle, useEditable } from "./ui/controls";
+import { Confirm, Toggle, useEditable } from "./ui/controls";
 import { ChannelView } from "./views/channel";
 import { ConnectView } from "./views/connect";
 import { EditView } from "./views/edit";
 import { FileView } from "./views/file";
-import { MixerView } from "./views/mixer";
+import { MixerView, START_PLACE, type MixerPlace } from "./views/mixer";
 import { SnapshotsView } from "./views/snapshots";
 
 const SOLOS = allStrips.map((strip) => strip.solo);
@@ -35,7 +35,9 @@ export function App() {
   const { theme, flip } = useTheme();
   const [view, setView] = useState<View>("mixer");
   const [strip, setStrip] = useState<Strip>(channels[0]!);
+  const [place, setPlace] = useState<MixerPlace>(START_PLACE);
   const [editing, setEditing] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const editable = useEditable();
   const soloed = useAnyOn(SOLOS);
   const lost = status.link === "lost";
@@ -43,6 +45,10 @@ export function App() {
   useEffect(() => {
     if (lost || status.phase !== "connected") clearMeters();
   }, [lost, status.phase]);
+  // The next mixer must not start with its faders on a send.
+  useEffect(() => {
+    if (status.phase === "disconnected") setPlace(START_PLACE);
+  }, [status.phase]);
 
   const connected = status.phase === "connected";
   if (editing) {
@@ -58,18 +64,16 @@ export function App() {
   }
   if (!connected) return <ConnectView onEdit={() => setEditing(true)} />;
 
+  const name = status.info?.name || status.info?.model || "the mixer";
   return (
     <div className="app">
       <header className="topbar">
-        <button
-          className="mixer-status"
-          data-lost={lost}
-          onClick={() => void mixer().disconnect()}
-          title="Switch mixer"
-        >
-          <span className="status-light" />
-          <span className="mixer-status-name">{status.info?.name || status.info?.model}</span>
-        </button>
+        <div className="topbar-start">
+          <button className="mixer-status" data-lost={lost} onClick={() => setLeaving(true)} title="Disconnect">
+            <span className="status-light" />
+            <span className="mixer-status-name">{name}</span>
+          </button>
+        </div>
         <nav className="segments segments-main" aria-label="Views">
           {VIEWS.map((v) => (
             <button key={v.id} className="segment" aria-current={v.id === view} onClick={() => setView(v.id)}>
@@ -111,6 +115,8 @@ export function App() {
       <main className="view" data-lost={lost}>
         {view === "mixer" && (
           <MixerView
+            place={place}
+            onPlace={setPlace}
             onOpen={(opened) => {
               setStrip(opened);
               setView("channel");
@@ -121,6 +127,16 @@ export function App() {
         {view === "snapshots" && <SnapshotsView />}
         {view === "file" && <FileView onEdit={() => setEditing(true)} />}
       </main>
+      {leaving && (
+        <Confirm
+          title={`Disconnect from ${name}?`}
+          action="Disconnect"
+          onConfirm={() => void mixer().disconnect()}
+          onClose={() => setLeaving(false)}
+        >
+          <p className="quiet">The mixer carries on as it is. You cannot control it from here until you connect again.</p>
+        </Confirm>
+      )}
     </div>
   );
 }

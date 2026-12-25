@@ -11,6 +11,9 @@ export function useEditable(address?: string) {
   return status.phase === "connected" && status.link === "online" && (address ? known : true);
 }
 
+/** Shown for anything the mixer has not reported, so that nobody trusts a guess. */
+const UNKNOWN = "–";
+
 export const useStripName = (strip: Strip) => useText(nameOf(strip)) || strip.fallback;
 
 /** The mixer's label color as a CSS class. Colors 8 to 15 are the inverted set. */
@@ -55,6 +58,7 @@ const LABELED = new Set([10, 0, -10, -30, -60]);
 export function Fader({ address, label }: { address: string; label: string }) {
   const desk = useDesk();
   const value = useNumber(address);
+  const known = useKnown(address);
   const editable = useEditable(address);
   const slide = useSlide({
     axis: "y",
@@ -77,13 +81,13 @@ export function Fader({ address, label }: { address: string; label: string }) {
           </span>
         ))}
         <div className="fader-groove" />
-        <div className="fader-handle" style={{ bottom: `${value * 100}%` }} />
+        {known && <div className="fader-handle" style={{ bottom: `${value * 100}%` }} />}
       </div>
       <div
         {...slide}
         className="fader-touch"
         aria-label={`${label} level`}
-        aria-valuetext={`${formatDb(faderToDb(value))} dB`}
+        aria-valuetext={known ? `${formatDb(faderToDb(value))} dB` : "Not known yet"}
       />
     </div>
   );
@@ -95,7 +99,7 @@ export function LevelReadout({ address, label }: { address: string; label: strin
   const value = useNumber(address);
   const editable = useEditable(address);
   const [draft, setDraft] = useState<string>();
-  const text = formatDb(faderToDb(value));
+  const text = useKnown(address) ? formatDb(faderToDb(value)) : UNKNOWN;
 
   if (draft === undefined) {
     return (
@@ -165,6 +169,7 @@ export function ParamSlider({
 }) {
   const desk = useDesk();
   const value = useNumber(address);
+  const known = useKnown(address);
   const editable = useEditable(address);
   const slide = useSlide({
     axis: "x",
@@ -174,7 +179,7 @@ export function ParamSlider({
     disabled: !editable,
     onChange: (next) => desk.set(address, next),
   });
-  const text = scale.format(scale.toUnit(value));
+  const text = known ? scale.format(scale.toUnit(value)) : UNKNOWN;
   const from = centered ? Math.min(0.5, value) : 0;
   const to = centered ? Math.max(0.5, value) : value;
   return (
@@ -182,8 +187,12 @@ export function ParamSlider({
       <span className="param-label">{label}</span>
       <span className="param-value">{text}</span>
       <div {...slide} className="param-track" aria-label={label} aria-valuetext={text}>
-        <div className="param-fill" style={{ left: `${from * 100}%`, right: `${(1 - to) * 100}%` }} />
-        <div className="param-thumb" style={{ left: `${value * 100}%` }} />
+        {known && (
+          <>
+            <div className="param-fill" style={{ left: `${from * 100}%`, right: `${(1 - to) * 100}%` }} />
+            <div className="param-thumb" style={{ left: `${value * 100}%` }} />
+          </>
+        )}
       </div>
     </div>
   );
@@ -192,6 +201,7 @@ export function ParamSlider({
 export function PanSlider({ address, label }: { address: string; label: string }) {
   const desk = useDesk();
   const value = useNumber(address);
+  const known = useKnown(address);
   const editable = useEditable(address);
   const slide = useSlide({
     axis: "x",
@@ -202,10 +212,10 @@ export function PanSlider({ address, label }: { address: string; label: string }
     onChange: (next) => desk.set(address, Math.abs(next - 0.5) < 0.012 ? 0.5 : next),
   });
   const amount = Math.round((value - 0.5) * 200);
-  const text = amount === 0 ? "Center" : `${Math.abs(amount)}% ${amount < 0 ? "left" : "right"}`;
+  const text = !known ? "Not known yet" : amount === 0 ? "Center" : `${Math.abs(amount)}% ${amount < 0 ? "left" : "right"}`;
   return (
     <div {...slide} className="pan" aria-label={`${label} pan`} aria-valuetext={text} title={`Pan: ${text}`}>
-      <div className="pan-thumb" style={{ left: `${value * 100}%` }} />
+      {known && <div className="pan-thumb" style={{ left: `${value * 100}%` }} />}
     </div>
   );
 }
@@ -234,7 +244,8 @@ export function Toggle({
   const editable = useEditable(address);
   const [asking, setAsking] = useState(false);
   // Still shown while disconnected: a muted channel must never look live.
-  const active = useKnown(address) && (inverted ? value === 0 : value === 1);
+  const known = useKnown(address);
+  const active = known && (inverted ? value === 0 : value === 1);
   const flip = () => desk.set(address, value === 1 ? 0 : 1);
   return (
     <>
@@ -245,7 +256,7 @@ export function Toggle({
         disabled={!editable}
         onClick={() => (confirm ? setAsking(true) : flip())}
       >
-        {children ?? (active ? "On" : "Off")}
+        {children ?? (!known ? UNKNOWN : active ? "On" : "Off")}
       </button>
       {asking && confirm && (
         <Confirm
@@ -262,15 +273,17 @@ export function Toggle({
 export function Choice({ address, label, options }: { address: string; label: string; options: string[] }) {
   const desk = useDesk();
   const value = useNumber(address);
+  const known = useKnown(address);
   const editable = useEditable(address);
   return (
     <label className="choice">
       <span className="param-label">{label}</span>
       <select
-        value={value}
+        value={known ? value : ""}
         disabled={!editable}
         onChange={(event) => desk.set(address, Number(event.target.value))}
       >
+        {!known && <option value="">{UNKNOWN}</option>}
         {options.map((option, i) => (
           <option key={option} value={i}>
             {option}

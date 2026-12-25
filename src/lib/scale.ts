@@ -24,13 +24,14 @@ export function dbToFader(db: number): number {
 export function formatDb(db: number): string {
   if (db <= -90) return "-∞";
   const rounded = Math.abs(db) < 0.05 ? 0 : db;
-  const text = Math.abs(rounded) < 10 ? rounded.toFixed(1) : rounded.toFixed(0);
+  // Half steps such as -10.5 have to stay visible.
+  const text = rounded >= -60 ? rounded.toFixed(1) : rounded.toFixed(0);
   return rounded > 0 ? `+${text}` : text;
 }
 
-/** Accepts "-6", "+3 dB", "off" and "-inf". Returns undefined for anything else. */
+/** Accepts "-6", "+3 dB", "-7,5", "off" and "-inf". Returns undefined for anything else. */
 export function parseDb(text: string): number | undefined {
-  const cleaned = text.trim().toLowerCase().replace(/\s*db$/, "").replace("−", "-");
+  const cleaned = text.trim().toLowerCase().replace(/\s*db$/, "").replace("−", "-").replace(",", ".");
   if (["off", "-inf", "-∞", "inf"].includes(cleaned)) return -90;
   if (!/^[+-]?\d+(\.\d+)?$/.test(cleaned)) return undefined;
   return clamp(Number(cleaned), -90, 10);
