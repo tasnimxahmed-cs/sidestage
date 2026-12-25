@@ -45,28 +45,31 @@ export const channels = times(16, (n) =>
   }),
 );
 
-export const returns = [
+/** Line inputs 17 and 18 as one stereo strip. The mixer calls it a return, but it is used as an input. */
+export const lineIn = mixStrip({
+  kind: "return",
+  base: "/rtn/aux",
+  fallback: "17/18",
+  pan: "/rtn/aux/mix/pan",
+  solo: solo(17),
+  meters: [16, 17],
+  eqBands: 4,
+});
+
+const fxReturns = times(4, (n) =>
   mixStrip({
     kind: "return",
-    base: "/rtn/aux",
-    fallback: "Aux In",
-    pan: "/rtn/aux/mix/pan",
-    solo: solo(17),
-    meters: [16, 17],
+    base: `/rtn/${n}`,
+    fallback: `FX ${n} Return`,
+    pan: `/rtn/${n}/mix/pan`,
+    solo: solo(17 + n),
+    meters: [16 + 2 * n, 17 + 2 * n],
     eqBands: 4,
   }),
-  ...times(4, (n) =>
-    mixStrip({
-      kind: "return",
-      base: `/rtn/${n}`,
-      fallback: `FX ${n} Return`,
-      pan: `/rtn/${n}/mix/pan`,
-      solo: solo(17 + n),
-      meters: [16 + 2 * n, 17 + 2 * n],
-      eqBands: 4,
-    }),
-  ),
-];
+);
+
+const inputs = [...channels, lineIn];
+const returns = [lineIn, ...fxReturns];
 
 export const buses = times(6, (n) =>
   mixStrip({
@@ -116,7 +119,7 @@ export const main = mixStrip({
 });
 
 export const layers = [
-  { id: "inputs", label: "Inputs", strips: channels },
+  { id: "inputs", label: "Inputs", strips: inputs },
   { id: "returns", label: "Returns", strips: returns },
   { id: "outputs", label: "Buses and FX", strips: [...buses, ...fxSends] },
   { id: "dcas", label: "DCAs", strips: dcas },
@@ -124,10 +127,15 @@ export const layers = [
 
 export type LayerId = (typeof layers)[number]["id"];
 
-export const allStrips: Strip[] = [...channels, ...returns, ...buses, ...fxSends, ...dcas, main];
+export const allStrips: Strip[] = [...inputs, ...fxReturns, ...buses, ...fxSends, ...dcas, main];
 
-/** Strips with processing worth opening on their own. */
-export const detailed = [...channels, ...returns, ...buses, main];
+/** Strips with processing worth opening on their own, as the Channel view lists them. */
+export const sections = [
+  { label: "Inputs", strips: inputs },
+  { label: "FX Returns", strips: fxReturns },
+  { label: "Aux Outs", strips: buses },
+  { label: "Main Out", strips: [main] },
+];
 
 /** Places a channel can be sent. Sends 1-6 are buses, 7-10 are effects. */
 export const sendTargets = [...buses, ...fxSends].map((strip, i) => ({ strip, send: pad(i + 1) }));

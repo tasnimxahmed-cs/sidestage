@@ -306,7 +306,8 @@ export function Confirm({
 }: {
   title: string;
   action: string;
-  onConfirm(): void;
+  /** Left out when everything inside acts at once, so there is nothing to cancel. */
+  onConfirm?(): void;
   onClose(): void;
   children?: ReactNode;
 }) {
@@ -322,7 +323,7 @@ export function Confirm({
       <form
         method="dialog"
         onSubmit={() => {
-          onConfirm();
+          onConfirm?.();
           // Not left to the close event: it never comes if the dialog is removed first.
           dialog.current?.close();
           onClose();
@@ -331,9 +332,11 @@ export function Confirm({
         <h2>{title}</h2>
         {children}
         <div className="dialog-actions">
-          <button type="button" className="button" onClick={() => dialog.current?.close()}>
-            Cancel
-          </button>
+          {onConfirm && (
+            <button type="button" className="button" onClick={() => dialog.current?.close()}>
+              Cancel
+            </button>
+          )}
           <button type="submit" className="button button-primary">
             {action}
           </button>

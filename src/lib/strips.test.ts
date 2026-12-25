@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import demo from "./demo-state.json";
-import { allStrips, canSend, colorOf, nameOf, sendLevel, sendTargets } from "./strips";
+import { allStrips, canSend, colorOf, layers, lineIn, nameOf, sendLevel, sendTargets } from "./strips";
 import { paginate } from "./pages";
 
 test("every address a strip uses exists on the mixer", () => {
@@ -12,6 +12,13 @@ test("every address a strip uses exists on the mixer", () => {
     for (let band = 1; band <= strip.eqBands; band++) used.push(`${strip.base}/eq/${band}/f`);
     for (const address of used) if (address) expect(known, address).toContain(address);
   }
+});
+
+test("17/18 is an input and a return, and still one strip", () => {
+  const shown = (id: string) => layers.find((layer) => layer.id === id)!.strips;
+  expect(shown("inputs").at(-1)).toBe(lineIn);
+  expect(shown("returns")[0]).toBe(lineIn);
+  expect(allStrips.filter((strip) => strip.id === lineIn.id)).toHaveLength(1);
 });
 
 test("meters and solos are never shared by two strips", () => {

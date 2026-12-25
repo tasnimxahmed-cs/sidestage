@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { COLORS } from "../lib/describe";
 import { COMP_RATIOS, EQ_TYPES, GATE_MODES, dbToFader, scales } from "../lib/scale";
-import { useDesk, useKnown, useNumber, useText } from "../lib/store";
-import { canSend, colorOf, detailed, headamp, nameOf, sendLevel, sendTargets, type Strip } from "../lib/strips";
-import { Choice, Meter, ParamSlider, Toggle, useEditable, useStripColor, useStripName } from "../ui/controls";
+import { useKnown, useNumber } from "../lib/store";
+import { canSend, headamp, lineIn, sections, sendLevel, sendTargets, type Strip } from "../lib/strips";
+import { Choice, Meter, ParamSlider, Toggle, useStripColor, useStripName } from "../ui/controls";
 import { EqGraph } from "../ui/eq";
+import { Identity } from "../ui/identity";
 import { StripView } from "../ui/strip";
 
 function PickerItem({ strip, active, onPick }: { strip: Strip; active: boolean; onPick(strip: Strip): void }) {
@@ -18,57 +18,7 @@ function PickerItem({ strip, active, onPick }: { strip: Strip; active: boolean; 
   );
 }
 
-/** X AIR Edit stops here too. */
-const NAME_LIMIT = 12;
-
-function Identity({ strip }: { strip: Strip }) {
-  const desk = useDesk();
-  const name = useText(nameOf(strip));
-  const color = useNumber(colorOf(strip));
-  const colored = useKnown(colorOf(strip));
-  const editable = useEditable(nameOf(strip));
-  const [draft, setDraft] = useState<string>();
-  const shown = draft ?? name;
-  const full = draft !== undefined && draft.length >= NAME_LIMIT;
-  const save = () => {
-    if (draft !== undefined && draft !== name) desk.set(nameOf(strip), draft.trim());
-    setDraft(undefined);
-  };
-  return (
-    <div className="identity">
-      <input
-        className="identity-name"
-        aria-label="Name"
-        placeholder={strip.fallback}
-        maxLength={NAME_LIMIT}
-        disabled={!editable}
-        aria-describedby={full ? "name-limit" : undefined}
-        value={shown}
-        onChange={(event) => setDraft(event.target.value.replace(/[^\x20-\x7e]/g, ""))}
-        onBlur={save}
-        onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
-      />
-      {full && (
-        <span id="name-limit" className="card-note" role="status">
-          {draft.length} of {NAME_LIMIT}
-        </span>
-      )}
-      <div className="swatches" role="group" aria-label="Color">
-        {COLORS.map((label, i) => (
-          <button
-            key={label}
-            className={`swatch label-${i}`}
-            aria-label={label}
-            title={label}
-            aria-pressed={colored && color % 8 === i}
-            disabled={!editable}
-            onClick={() => desk.set(colorOf(strip), i)}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
+const LINE_UNITY = scales.lineGain.toPosition(0);
 
 function InputCard({ strip }: { strip: Strip }) {
   const source = useNumber(`${strip.base}/config/insrc`) + 1;
@@ -86,6 +36,7 @@ function InputCard({ strip }: { strip: Strip }) {
           address={`${headamp(source)}/gain`}
           label="Gain"
           scale={isMic ? scales.micGain : scales.lineGain}
+          neutral={isMic ? undefined : LINE_UNITY}
         />
       )}
       <ParamSlider address={`${strip.base}/preamp/hpf`} label="Low Cut Frequency" scale={scales.lowCut} />
@@ -98,6 +49,20 @@ function InputCard({ strip }: { strip: Strip }) {
           </Toggle>
         )}
       </div>
+    </section>
+  );
+}
+
+function LineInCard() {
+  const fromUsb = useNumber(`${lineIn.base}/preamp/rtnsw`) === 1;
+  return (
+    <section className="card">
+      <header>
+        <h2>Input</h2>
+        <span className="card-note">{fromUsb ? "Listens to USB, so these are not in use" : "Line In"}</span>
+      </header>
+      <ParamSlider address={`${headamp(17)}/gain`} label="Trim 17 (Left)" scale={scales.lineGain} neutral={LINE_UNITY} />
+      <ParamSlider address={`${headamp(18)}/gain`} label="Trim 18 (Right)" scale={scales.lineGain} neutral={LINE_UNITY} />
     </section>
   );
 }
@@ -184,8 +149,13 @@ export function ChannelView({
     <div className="channel">
       {onPick && (
         <nav className="picker" aria-label="Channels">
-          {detailed.map((s) => (
-            <PickerItem key={s.id} strip={s} active={s.id === strip.id} onPick={onPick} />
+          {sections.map(({ label, strips }) => (
+            <section key={label} className="picker-section" aria-label={label}>
+              <h2>{label}</h2>
+              {strips.map((s) => (
+                <PickerItem key={s.id} strip={s} active={s.id === strip.id} onPick={onPick} />
+              ))}
+            </section>
           ))}
         </nav>
       )}
@@ -193,6 +163,7 @@ export function ChannelView({
         <Identity strip={strip} />
         <EqCard strip={strip} />
         {strip.kind === "channel" && <InputCard strip={strip} />}
+        {strip === lineIn && <LineInCard />}
         {strip.kind === "channel" && <GateCard strip={strip} />}
         {strip.compMeter !== undefined && <CompressorCard strip={strip} />}
         {canSend(strip) && (onPick || hasSends) && (

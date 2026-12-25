@@ -742,6 +742,18 @@ input.readout {
   scrollbar-width: thin;
 }
 
+.picker-section + .picker-section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--edge);
+}
+
+.picker-section h2 {
+  padding: 4px 10px;
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+}
+
 .picker-item {
   display: flex;
   align-items: center;
@@ -834,8 +846,8 @@ input.readout {
   background: var(--label);
 }
 
-.channel .swatch[aria-pressed="true"] {
-  box-shadow: 0 0 0 3px var(--floor), 0 0 0 5px var(--text);
+.identity .swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 3px var(--behind, var(--floor)), 0 0 0 5px var(--text);
 }
 
 .card {
@@ -1545,6 +1557,22 @@ input.readout {
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 20px 60px rgb(0 0 0 / 0.45);
+}
+
+.dialog .identity {
+  --behind: var(--surface);
+}
+
+/* After the colors, so that they do not move when it appears. */
+.dialog .identity .card-note {
+  order: 1;
+}
+
+.dialog .identity-name {
+  flex-basis: 100%;
+  margin: 0;
+  border-color: var(--edge);
+  background: var(--well);
 }
 
 .dialog::backdrop {
