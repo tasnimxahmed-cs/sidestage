@@ -2361,39 +2361,106 @@ input.param-value {
   accent-color: var(--accent);
 }
 
-.snapshot-list {
+.snapshot-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
+}
+
+/* Read down each column, like a set list on paper. */
+.snapshot-list {
   margin: 0;
-  padding: 3px;
+  padding: 0;
   list-style: none;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  align-content: start;
-  gap: var(--gap);
+  columns: 270px;
+  column-gap: var(--gap);
+}
+
+.snapshot-list li {
+  break-inside: avoid;
+  padding-bottom: var(--gap);
 }
 
 .snapshot {
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: 100%;
   height: 46px;
-  padding: 0 14px;
   border-radius: var(--radius-medium);
   background: var(--surface);
-  text-align: left;
+  overflow: hidden;
 }
 
 .snapshot:hover {
   background: var(--raised);
 }
 
-.snapshot-slot {
-  min-width: 1.5em;
+.snapshot-grip {
+  flex: none;
+  width: 32px;
+  height: 100%;
+  display: grid;
+  place-items: center;
   color: var(--text-quiet);
+  cursor: grab;
+  /* A finger on the handle moves the song and does not scroll. */
+  touch-action: none;
+}
+
+.snapshot-grip:focus-visible,
+.snapshot-pick:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--radius-small);
+}
+
+.snapshot-grip:hover {
+  color: var(--text);
+}
+
+.snapshot-grip svg {
+  width: 10px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.snapshot-scroll[data-dragging="true"],
+.snapshot-scroll[data-dragging="true"] button {
+  cursor: grabbing;
+}
+
+.snapshot-pick {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 14px;
+  text-align: left;
+}
+
+/* An empty slot: nothing to move, so no handle. */
+.snapshot-pick:first-child {
+  padding-left: 32px;
+  color: var(--text-quiet);
+}
+
+.snapshot-place {
+  flex: none;
+  min-width: 1.4em;
+  color: var(--text-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.snapshot-slot {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2408,7 +2475,7 @@ input.param-value {
   min-width: 0;
   height: 34px;
   padding: 0 8px;
-  margin-left: -9px;
+  margin-right: 8px;
   border: 1px solid var(--edge);
   border-radius: var(--radius-small);
   background: var(--well);
@@ -2416,18 +2483,13 @@ input.param-value {
   -webkit-user-select: text;
 }
 
-.snapshot[aria-current="true"] {
+.snapshot[data-current="true"] {
   background: var(--raised);
   font-weight: 650;
 }
 
-.snapshot[aria-pressed="true"] {
+.snapshot[data-selected="true"] {
   box-shadow: inset 0 0 0 3px var(--accent);
-}
-
-.snapshot-none {
-  grid-column: 1 / -1;
-  color: var(--text-quiet);
 }
 
 /* ---- Files ------------------------------------------------------------------------- */

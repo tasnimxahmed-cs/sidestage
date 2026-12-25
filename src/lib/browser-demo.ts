@@ -125,6 +125,7 @@ export function browserDemo(): Transport {
       emit({ type: "sending", done, total });
       emit({ type: "params", values: [...params] });
     }),
+    setlist: { read: async () => [], save: async () => {} },
     strips: demoStrips(params, async (values) => {
       for (const done of [0.25, 0.5, 0.75]) {
         await new Promise((resolve) => setTimeout(resolve, 80));

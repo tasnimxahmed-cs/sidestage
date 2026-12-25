@@ -30,6 +30,20 @@ export interface Transport {
   set(address: string, value: Value): Promise<void>;
   files: FileAccess;
   strips: StripAccess;
+  setlist: SetlistAccess;
+}
+
+/** A snapshot in the order of the show. The name shows later whether the slot still holds this song. */
+export interface Song {
+  slot: number;
+  name: string;
+}
+
+export interface SetlistAccess {
+  /** Empty if the songs of this mixer were never moved. */
+  read(mixer: string): Promise<Song[]>;
+  /** No songs means slot order. */
+  save(mixer: string, songs: Song[]): Promise<void>;
 }
 
 export interface FileInfo {

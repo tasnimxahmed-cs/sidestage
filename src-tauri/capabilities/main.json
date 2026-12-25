@@ -10,6 +10,8 @@
     "allow-disconnect",
     "allow-set-param",
     "allow-unmute-on-close",
+    "allow-setlist",
+    "allow-save-setlist",
     "allow-open-file",
     "allow-capture-file",
     "allow-save-file",

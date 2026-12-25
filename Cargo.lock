@@ -2580,6 +2580,7 @@ version = "0.1.1"
 dependencies = [
  "roster",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

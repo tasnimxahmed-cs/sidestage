@@ -1,13 +1,14 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { paSolo, usePaSolo } from "../lib/pa-solo";
+import { SLOTS, inOrder, isSlotOrder, setlist, useSetlist } from "../lib/setlist";
 import { mixer, useNumber, useSending } from "../lib/store";
 import { snapshotName } from "../lib/strips";
 import { Confirm, useEditable } from "../ui/controls";
+import { useReorder } from "../ui/reorder";
 
 const printable = (text: string) => text.replace(/[^\x20-\x7e]/g, "");
 /** The longest name the mixer keeps for a snapshot. */
 const NAME_LIMIT = 31;
-const SLOTS = Array.from({ length: 64 }, (_, i) => i + 1);
 
 function useSnapshotNames(): string[] {
   const store = mixer();
@@ -47,6 +48,26 @@ function Rename({ name, onDone }: { name: string; onDone(name?: string): void })
   );
 }
 
+interface PickProps {
+  slot: number;
+  /** Where it comes in the show. Empty slots have no place. */
+  place?: number;
+  name: string;
+  current: boolean;
+  selected: boolean;
+  onPick(): void;
+}
+
+function Pick({ slot, place, name, current, selected, onPick }: PickProps) {
+  return (
+    <button className="snapshot-pick" aria-pressed={selected} aria-current={current} onClick={onPick}>
+      <span className="snapshot-place">{place}</span>
+      <span className="snapshot-name">{name}</span>
+      <span className="snapshot-slot">Slot {slot}</span>
+    </button>
+  );
+}
+
 export function SnapshotsView() {
   const names = useSnapshotNames();
   const current = useNumber("/-snap/index");
@@ -58,11 +79,15 @@ export function SnapshotsView() {
   const [showEmpty, setShowEmpty] = useState(false);
   const [saving, setSaving] = useState<string>();
   const [renaming, setRenaming] = useState<number>();
+  const [resetting, setResetting] = useState(false);
+  const { songs, ready, problem } = useSetlist();
 
   const nameOfSlot = (slot: number) => names[slot - 1] ?? "";
-  const used = SLOTS.filter(nameOfSlot);
-  const previous = used.findLast((slot) => slot < current);
-  const next = used.find((slot) => slot > current);
+  const order = inOrder(names, songs, current);
+  const place = order.indexOf(current);
+  const previous = place > 0 ? order[place - 1] : undefined;
+  const next = order[place + 1];
+  const list = useReorder(order, (moved) => setlist().arrange(moved));
   const load = (slot: number) => {
     // Otherwise it would unmute strips that the snapshot wants muted.
     paSolo().turnOff();
@@ -70,29 +95,39 @@ export function SnapshotsView() {
     setSelected(undefined);
   };
   const save = (slot: number, name: string) => {
+    setlist().renamed(slot, name);
     mixer().set("/-snap/name", name);
     mixer().trigger("/-snap/save", slot);
   };
   const rename = (slot: number, name?: string) => {
-    if (name && name !== nameOfSlot(slot)) mixer().set(snapshotName(slot), name);
+    if (name && name !== nameOfSlot(slot)) {
+      setlist().renamed(slot, name);
+      mixer().set(snapshotName(slot), name);
+    }
     setRenaming(undefined);
   };
-  const visible = showEmpty ? SLOTS : used;
+  const pick = (slot: number) => ({
+    slot,
+    current: slot === current,
+    selected: slot === selected,
+    onPick: () => setSelected(slot === selected ? undefined : slot),
+  });
+  const empty = showEmpty ? SLOTS.filter((slot) => !order.includes(slot)) : [];
 
   return (
     <div className="snapshots">
       <div className="snapshot-stage">
-        <button className="snapshot-jump" disabled={!editable || !previous} onClick={() => previous && load(previous)}>
+        <button className="snapshot-jump" disabled={!editable || !ready || !previous} onClick={() => previous && load(previous)}>
           <span>Previous</span>
-          <strong>{previous ? nameOfSlot(previous) : "Start of List"}</strong>
+          <strong>{!ready ? "–" : previous ? nameOfSlot(previous) : "Start of List"}</strong>
         </button>
         <div className="snapshot-now">
           <span>Now</span>
-          <strong>{nameOfSlot(current) || "No Snapshot Loaded"}</strong>
+          <strong>{nameOfSlot(current) || (ready ? "No Snapshot Loaded" : "–")}</strong>
         </div>
-        <button className="snapshot-jump snapshot-next" disabled={!editable || !next} onClick={() => next && load(next)}>
+        <button className="snapshot-jump snapshot-next" disabled={!editable || !ready || !next} onClick={() => next && load(next)}>
           <span>Next</span>
-          <strong>{next ? nameOfSlot(next) : "End of List"}</strong>
+          <strong>{!ready ? "–" : next ? nameOfSlot(next) : "End of List"}</strong>
         </button>
       </div>
       <div className="snapshot-bar">
@@ -100,6 +135,9 @@ export function SnapshotsView() {
           <input type="checkbox" checked={showEmpty} onChange={(event) => setShowEmpty(event.target.checked)} />
           Show Empty Slots
         </label>
+        <button className="button" disabled={!ready || isSlotOrder(order)} onClick={() => setResetting(true)}>
+          Slot Order
+        </button>
         <button
           className="button"
           disabled={!editable || !selected || !nameOfSlot(selected)}
@@ -123,29 +161,46 @@ export function SnapshotsView() {
         </button>
       </div>
       {blocked && <p className="quiet">To save, turn off Solo in PA first. It has muted strips that would be saved that way.</p>}
-      <ol className="snapshot-list">
-        {visible.map((slot) => (
-          <li key={slot}>
-            {slot === renaming && editable ? (
-              <div className="snapshot" aria-current={slot === current}>
-                <span className="snapshot-slot">{slot}</span>
-                <Rename name={nameOfSlot(slot)} onDone={(name) => rename(slot, name)} />
+      {problem && <p className="problem" role="alert">{problem}</p>}
+      <div className="snapshot-scroll" ref={list.scroller} data-dragging={list.dragged !== undefined}>
+        <ol className="snapshot-list">
+          {list.order.map((slot, i) => (
+            <li key={slot} data-id={slot}>
+              <div className="snapshot" data-current={slot === current} data-selected={slot === selected || slot === list.dragged}>
+                <button
+                  className="snapshot-grip"
+                  disabled={!ready}
+                  aria-label={`Move ${nameOfSlot(slot)}, ${i + 1} of ${order.length}`}
+                  title="Drag to Move"
+                  {...list.handle(slot)}
+                >
+                  <svg viewBox="0 0 10 16" aria-hidden="true">
+                    <path d="M2 3h0M8 3h0M2 8h0M8 8h0M2 13h0M8 13h0" />
+                  </svg>
+                </button>
+                {slot === renaming && editable ? (
+                  <Rename name={nameOfSlot(slot)} onDone={(name) => rename(slot, name)} />
+                ) : (
+                  <Pick {...pick(slot)} place={i + 1} name={nameOfSlot(slot)} />
+                )}
               </div>
-            ) : (
-              <button
-                className="snapshot"
-                aria-pressed={slot === selected}
-                aria-current={slot === current}
-                onClick={() => setSelected(slot === selected ? undefined : slot)}
-              >
-                <span className="snapshot-slot">{slot}</span>
-                <span className="snapshot-name">{nameOfSlot(slot) || "Empty"}</span>
-              </button>
-            )}
-          </li>
-        ))}
-        {visible.length === 0 && <li className="snapshot-none">No snapshots yet. Turn on Show Empty Slots to save one.</li>}
-      </ol>
+            </li>
+          ))}
+          {empty.map((slot) => (
+            <li key={slot}>
+              <div className="snapshot" data-selected={slot === selected}>
+                <Pick {...pick(slot)} name="Empty" />
+              </div>
+            </li>
+          ))}
+        </ol>
+        {order.length + empty.length === 0 && <p className="quiet">No snapshots yet. Turn on Show Empty Slots to save one.</p>}
+      </div>
+      {resetting && (
+        <Confirm title="Go Back to Slot Order?" action="Use Slot Order" onConfirm={() => setlist().arrange(SLOTS)} onClose={() => setResetting(false)}>
+          <p className="quiet">Your own order is lost. The snapshots stay as they are.</p>
+        </Confirm>
+      )}
       {selected !== undefined && saving !== undefined && (
         <Confirm
           title={nameOfSlot(selected) ? `Replace “${nameOfSlot(selected)}”?` : `Save to Slot ${selected}`}

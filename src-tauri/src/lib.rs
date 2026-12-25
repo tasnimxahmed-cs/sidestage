@@ -4,17 +4,19 @@
 mod file_commands;
 mod files;
 mod recognize;
+mod setlist;
 mod strip_commands;
 mod strips;
 
 use std::net::Ipv4Addr;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde::Serializer;
 use tauri::State;
 use tauri::ipc::Channel;
-use tauri::{Manager, Window, WindowEvent};
+use tauri::{AppHandle, Manager, Window, WindowEvent};
 use xr18_core::MIXER_PORT;
 use xr18_core::discovery::{self, MixerInfo};
 use xr18_core::osc::Value;
@@ -22,6 +24,7 @@ use xr18_core::session::{Event, Session, SessionError};
 use xr18_sim::Sim;
 
 use files::{FileProblem, OpenFile};
+use setlist::{SetlistProblem, Song};
 use strips::StripProblem;
 
 #[derive(Debug, thiserror::Error)]
@@ -44,7 +47,9 @@ enum AppError {
     File(#[from] FileProblem),
     #[error("{0}")]
     Strips(#[from] StripProblem),
-    #[error("This computer has no folder for the app's data, so strips cannot be kept.")]
+    #[error("{0}")]
+    Setlist(#[from] SetlistProblem),
+    #[error("This computer has no folder for the app's data, so nothing can be kept.")]
     NoDataFolder,
 }
 
@@ -78,7 +83,7 @@ struct App {
     file: Mutex<Option<OpenFile>>,
     /// Muted only for as long as this app runs.
     unmute: Mutex<Vec<String>>,
-    /// Held while the library of strips is read or saved.
+    /// Held while the library of strips or the song order is read or saved.
     library: Mutex<()>,
     /// Strips read from a file, until someone says that they may replace the library.
     import: Mutex<Option<roster::Roster>>,
@@ -180,6 +185,33 @@ fn unmute_on_close(app: State<'_, App>, addresses: Vec<String>) {
     *app.unmute() = addresses.into_iter().filter(|a| a.ends_with("/mix/on")).collect();
 }
 
+/// Where this computer keeps the strips and the song order.
+fn data_folder(handle: &AppHandle) -> Result<PathBuf, AppError> {
+    // So that a test build never touches the real ones.
+    #[cfg(debug_assertions)]
+    if let Some(folder) = std::env::var_os("SIDESTAGE_DATA") {
+        return Ok(folder.into());
+    }
+    handle.path().app_data_dir().map_err(|_| AppError::NoDataFolder)
+}
+
+#[tauri::command]
+fn setlist(app: State<'_, App>, handle: AppHandle, mixer: String) -> Result<Vec<Song>, AppError> {
+    let _one_at_a_time = app.library();
+    Ok(setlist::read(&data_folder(&handle)?, &mixer)?)
+}
+
+#[tauri::command]
+fn save_setlist(
+    app: State<'_, App>,
+    handle: AppHandle,
+    mixer: String,
+    songs: Vec<Song>,
+) -> Result<(), AppError> {
+    let _one_at_a_time = app.library();
+    Ok(setlist::save(&data_folder(&handle)?, &mixer, songs)?)
+}
+
 /// Long enough for the unmutes to be sent and, if one is lost, sent again.
 const UNMUTE_TIME: Duration = Duration::from_millis(600);
 
@@ -222,6 +254,8 @@ pub fn run() -> tauri::Result<()> {
             disconnect,
             set_param,
             unmute_on_close,
+            setlist,
+            save_setlist,
             file_commands::open_file,
             file_commands::capture_file,
             file_commands::save_file,

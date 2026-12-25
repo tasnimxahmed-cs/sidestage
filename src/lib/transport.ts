@@ -1,5 +1,5 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
-import type { FileInfo, MixerEvent, MixerInfo, Transport } from "./types";
+import type { FileInfo, MixerEvent, MixerInfo, Song, Transport } from "./types";
 
 function channelFor(onEvent: (event: MixerEvent) => void) {
   const channel = new Channel<MixerEvent>();
@@ -36,6 +36,10 @@ const desktop: Transport = {
     export: () => invoke("export_strips"),
     import: async () => (await invoke<{ name: string; people: number; strips: number } | null>("import_strips")) ?? undefined,
     takeImport: () => invoke("take_import"),
+  },
+  setlist: {
+    read: (mixer) => invoke<Song[]>("setlist", { mixer }),
+    save: (mixer, songs) => invoke("save_setlist", { mixer, songs }),
   },
 };
 

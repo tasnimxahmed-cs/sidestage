@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-setlist"
+description = "Enables the save_setlist command without any pre-configured scope."
+commands.allow = ["save_setlist"]
+
+[[permission]]
+identifier = "deny-save-setlist"
+description = "Denies the save_setlist command without any pre-configured scope."
+commands.deny = ["save_setlist"]

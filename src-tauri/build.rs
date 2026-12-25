@@ -7,6 +7,8 @@ fn main() {
         "disconnect",
         "set_param",
         "unmute_on_close",
+        "setlist",
+        "save_setlist",
         "open_file",
         "capture_file",
         "save_file",

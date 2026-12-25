@@ -10,7 +10,7 @@ use xr18_core::session::SendReport;
 
 use crate::file_commands::{chosen, complete_state};
 use crate::strips::{self, Check, Library, Load, Overview, StripProblem};
-use crate::{App, AppError};
+use crate::{App, AppError, data_folder};
 
 /// Runs one thing at a time on the library, in this computer's folder for the app's data.
 fn with_library<T>(
@@ -19,13 +19,7 @@ fn with_library<T>(
 ) -> Result<T, AppError> {
     let app = handle.state::<App>();
     let _one_at_a_time = app.library();
-    // So that a test build never touches the real strips.
-    #[cfg(debug_assertions)]
-    if let Some(folder) = std::env::var_os("SIDESTAGE_DATA") {
-        return Ok(act(&Library::new(folder.into()))?);
-    }
-    let folder = handle.path().app_data_dir().map_err(|_| AppError::NoDataFolder)?;
-    Ok(act(&Library::new(folder))?)
+    Ok(act(&Library::new(data_folder(handle)?))?)
 }
 
 #[tauri::command]
