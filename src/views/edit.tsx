@@ -4,12 +4,22 @@ import { DeskContext } from "../lib/store";
 import { channels, type Strip } from "../lib/strips";
 import { Toggle } from "../ui/controls";
 import { ChannelView } from "./channel";
+import { FxView } from "./fx";
 import { MixerView, START_PLACE } from "./mixer";
+
+type View = "mixer" | "channel" | "fx";
+const VIEWS: { id: View; label: string }[] = [
+  { id: "mixer", label: "Mixer" },
+  { id: "channel", label: "Channel" },
+  { id: "fx", label: "FX" },
+];
 
 /** The normal views, on a file. Nothing here can reach the mixer. */
 export function EditView({ onDone, lost }: { onDone(): void; lost: boolean }) {
   const { info } = useFile();
-  const [strip, setStrip] = useState<Strip>();
+  const [view, setView] = useState<View>("mixer");
+  const [strip, setStrip] = useState<Strip>(channels[0]!);
+  const [slot, setSlot] = useState(1);
   const [place, setPlace] = useState(START_PLACE);
   const [problem, setProblem] = useState<string>();
   if (!info) return null;
@@ -32,12 +42,11 @@ export function EditView({ onDone, lost }: { onDone(): void; lost: boolean }) {
           </div>
           {scene && (
             <nav className="segments segments-main" aria-label="Views">
-              <button className="segment" aria-current={!strip} onClick={() => setStrip(undefined)}>
-                Mixer
-              </button>
-              <button className="segment" aria-current={!!strip} onClick={() => setStrip(strip ?? channels[0])}>
-                Channel
-              </button>
+              {VIEWS.map((v) => (
+                <button key={v.id} className="segment" aria-current={v.id === view} onClick={() => setView(v.id)}>
+                  {v.label}
+                </button>
+              ))}
             </nav>
           )}
           <div className="topbar-end">
@@ -76,10 +85,26 @@ export function EditView({ onDone, lost }: { onDone(): void; lost: boolean }) {
         <main className="view">
           {!scene ? (
             <ChannelView strip={channels[0]!} />
-          ) : strip ? (
-            <ChannelView strip={strip} onPick={setStrip} />
+          ) : view === "channel" ? (
+            <ChannelView
+              strip={strip}
+              onPick={setStrip}
+              onFx={(opened) => {
+                setSlot(opened);
+                setView("fx");
+              }}
+            />
+          ) : view === "fx" ? (
+            <FxView slot={slot} onPick={setSlot} />
           ) : (
-            <MixerView place={place} onPlace={setPlace} onOpen={setStrip} />
+            <MixerView
+              place={place}
+              onPlace={setPlace}
+              onOpen={(opened) => {
+                setStrip(opened);
+                setView("channel");
+              }}
+            />
           )}
         </main>
       </div>

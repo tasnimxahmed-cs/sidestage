@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { PARTS, GROUPS, describe, grouped, isUrgent, readable, stripOf, warningText, type ChangeGroup } from "../lib/describe";
+import { PARTS, GROUPS, describe, grouped, isUrgent, readable, stripOf, warningText, type ChangeGroup, type EffectIn } from "../lib/describe";
+import { EFFECTS } from "../lib/effects";
 import { fileDesk, useFile } from "../lib/files";
 import { mixer, useStatus, useText } from "../lib/store";
 import { channels, nameOf, type Strip } from "../lib/strips";
@@ -103,6 +104,16 @@ const newNames = (changes: Change[]) =>
       .map((change) => [change.address, change.after.replace(/^"|"$/g, "")]),
   );
 
+/** The effects as they would be: the file's where it changes them, the mixer's otherwise. */
+const effectsAfter = (changes: Change[]): EffectIn => {
+  const store = mixer();
+  return (slot) => {
+    const address = `/fx/${slot}/type`;
+    const next = changes.find((change) => change.address === address)?.after;
+    return next ? EFFECTS.find((effect) => effect.code === next) : EFFECTS[Number(store.get(address))];
+  };
+};
+
 function StripTitle({ strip, incoming }: { strip: Strip; incoming?: string }) {
   const present = useText(nameOf(strip));
   const name = incoming ?? present;
@@ -125,6 +136,7 @@ function Group({ group, left, onTick, off, incoming }: {
 }) {
   const [open, setOpen] = useState(false);
   const strip = stripOf(group.id);
+  const effectIn = useMemo(() => effectsAfter(group.changes), [group]);
   const sent = off ? 0 : group.changes.filter((change) => !left.has(change.part)).length;
   return (
     <li className="file-group" data-off={sent === 0}>
@@ -145,11 +157,11 @@ function Group({ group, left, onTick, off, incoming }: {
         <ul>
           {group.changes.map((change) => (
             <li key={change.address} className="file-change" data-off={off || left.has(change.part)}>
-              <span>{describe(change.address).label}</span>
+              <span>{describe(change.address, effectIn).label}</span>
               <span className="quiet">
-                {change.before === null ? "Not known" : readable(change.address, change.before)}
+                {change.before === null ? "Not known" : readable(change.address, change.before, effectIn)}
               </span>
-              <strong>{readable(change.address, change.after)}</strong>
+              <strong>{readable(change.address, change.after, effectIn)}</strong>
             </li>
           ))}
         </ul>
@@ -201,7 +213,7 @@ function Report({ report }: { report: SendReport }) {
 
 function notesFor(info: FileInfo) {
   const notes = info.unreadEffects.map(
-    ([slot, type]) => `Effect ${slot} (${type}) is not supported yet. It is kept in the file but not sent.`,
+    ([slot, name]) => `FX ${slot} (${name}) has a setting that could not be read. It is kept in the file but not sent.`,
   );
   if (info.missingLines) {
     notes.push(

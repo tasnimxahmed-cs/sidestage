@@ -83,3 +83,16 @@ test("saving a scene opens it, unless the dialog was cancelled", async () => {
   await files.saveScene();
   expect(files.state.info?.name).toBe("Song.scn");
 });
+
+test("another effect in a file shows the settings it starts with", async () => {
+  held.set("/fx/2/type", 0);
+  held.set("/fx/2/par/01", 0.1);
+  await files.open("scene");
+  set.mockImplementation(async (address, value) => {
+    held.set(address, value);
+    held.set("/fx/2/par/01", 0.7);
+  });
+  files.desk.set("/fx/2/type", 20);
+  await files.desk.settled();
+  expect(files.desk.get("/fx/2/par/01")).toBe(0.7);
+});

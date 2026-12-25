@@ -56,7 +56,7 @@ export const lineIn = mixStrip({
   eqBands: 4,
 });
 
-const fxReturns = times(4, (n) =>
+export const fxReturns = times(4, (n) =>
   mixStrip({
     kind: "return",
     base: `/rtn/${n}`,

@@ -43,7 +43,13 @@ export interface Scale {
   format(unit: number): string;
   /** How far one key press or step button moves, in the scale's own unit. */
   step?: number;
+  /** How many positions the mixer has. It rounds anything in between. */
+  steps?: number;
 }
+
+/** The nearest position the mixer has. */
+export const snap = ({ steps }: Scale, position: number) =>
+  steps ? Math.round(position * (steps - 1)) / (steps - 1) : position;
 
 /** Tas mixes in steps of 1.5 dB, so every gain and level uses them. */
 export const DB_STEP = 1.5;
@@ -62,7 +68,11 @@ function nextMultiple(value: number, step: number, direction: 1 | -1, slack: num
  * so a fader at -4.2 dB goes to -3, then -1.5, then 0.
  */
 export function nudge(scale: Scale, position: number, direction: 1 | -1, fine = false): number {
-  if (!scale.step) return clamp(position + direction * (fine ? 0.002 : 0.01), 0, 1);
+  if (!scale.step) {
+    // Less than one of the mixer's steps would be rounded away again.
+    const step = Math.max(fine ? 0.002 : 0.01, scale.steps ? 1 / (scale.steps - 1) : 0);
+    return snap(scale, clamp(position + direction * step, 0, 1));
+  }
   const step = fine ? Math.min(FINE_DB_STEP, scale.step) : scale.step;
   return scale.toPosition(nextMultiple(scale.toUnit(position), step, direction, ROUNDING_DB));
 }

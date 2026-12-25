@@ -1,3 +1,4 @@
+import { EFFECTS, controlsOf, readSetting, settingName, type Control, type Effect } from "./effects";
 import { EQ_TYPES, GATE_MODES } from "./scale";
 import { allStrips, type Strip } from "./strips";
 import type { Change, Part, Warning } from "./types";
@@ -129,7 +130,17 @@ function stripLeaf(leaf: string): string {
   return leaf;
 }
 
-export function describe(address: string): Place {
+/** What is in an effect slot. Its settings only have names once that is known. */
+export type EffectIn = (slot: number) => Effect | undefined;
+const nothing: EffectIn = () => undefined;
+
+function controlAt(address: string, effectIn: EffectIn): Control | undefined {
+  const slot = Number(address.split("/")[2]);
+  const effect = effectIn(slot);
+  return effect && controlsOf(effect, slot).find((control) => control.address === address);
+}
+
+export function describe(address: string, effectIn = nothing): Place {
   const [, first = "", second = "", ...rest] = address.split("/");
   const strip = first === "lr" ? "/lr" : `/${first}/${second}`;
   if (byBase.has(strip)) return { group: strip, label: stripLeaf(address.slice(strip.length + 1)) };
@@ -138,8 +149,10 @@ export function describe(address: string): Place {
     case "headamp":
       return { group: "preamps", label: `Input ${n} ${rest[0] === "gain" ? "Gain" : "48 V"}` };
     case "fx": {
-      const what = rest[0] === "par" ? `Setting ${Number(rest[1])}` : rest[0] === "type" ? "Type" : "Used as Insert";
-      return { group: "effects", label: `Effect ${n} ${what}` };
+      if (rest[0] === "type") return { group: "effects", label: `FX ${n} Effect` };
+      if (rest[0] === "insert") return { group: "effects", label: `FX ${n} Used As` };
+      const control = controlAt(address, effectIn);
+      return { group: "effects", label: `FX ${n} ${control ? settingName(control) : `Setting ${Number(rest[1])}`}` };
     }
     case "routing": {
       const output = `${OUTPUTS[second] ?? second} ${Number(rest[0])}`;
@@ -162,8 +175,15 @@ const EQ_CODES = ["LCut", "LShv", "PEQ", "VEQ", "HShv", "HCut"];
 const GATE_CODES = ["GATE", "EXP2", "EXP3", "EXP4", "DUCK"];
 
 /** Makes a value from a file readable: `1k97` becomes `1.97 kHz`. */
-export function readable(address: string, text: string): string {
-  if (address.startsWith("/fx/")) return text;
+export function readable(address: string, text: string, effectIn = nothing): string {
+  if (address.startsWith("/fx/")) {
+    if (address.endsWith("/type")) return EFFECTS.find((effect) => effect.code === text)?.name ?? text;
+    if (address.endsWith("/insert")) return text === "ON" ? "Insert" : "Send Effect";
+    const control = controlAt(address, effectIn);
+    return control ? readSetting(control, text) : text;
+  }
+  // `Fx1A` is side A of the first slot.
+  if (address.endsWith("/insert/fxslot")) return text === "OFF" ? "None" : text.replace(/^Fx(\d)(.*)$/, "FX $1 $2").trim();
   if (text === "-oo") return "-∞ dB";
   if (address.startsWith("/config/mute/")) return text === "ON" ? "Muted" : "Off";
   // The mixer stores whether a strip is on, which is the opposite of muted.

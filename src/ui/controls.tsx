@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useDesk, useKnown, useNumber, useStatus, useText } from "../lib/store";
-import { DB_STEP, dbToFader, faderToDb, formatDb, nudge, parseDb, scales, type Scale } from "../lib/scale";
+import { DB_STEP, dbToFader, faderToDb, formatDb, nudge, parseDb, scales, snap, type Scale } from "../lib/scale";
 import { colorOf, nameOf, type Strip } from "../lib/strips";
 import { attachBar } from "../lib/meter-loop";
 import { useSlide } from "./drag";
@@ -177,7 +177,7 @@ export function ParamSlider({
     scale,
     neutral,
     disabled: !editable,
-    onChange: (next) => desk.set(address, next),
+    onChange: (next) => desk.set(address, snap(scale, next)),
   });
   const text = known ? scale.format(scale.toUnit(value)) : UNKNOWN;
   const from = centered ? Math.min(0.5, value) : 0;
@@ -302,10 +302,15 @@ export function Confirm({
   action,
   onConfirm,
   onClose,
+  ready = true,
+  wide = false,
   children,
 }: {
   title: string;
   action: string;
+  /** False while something still has to be chosen. */
+  ready?: boolean;
+  wide?: boolean;
   /** Left out when everything inside acts at once, so there is nothing to cancel. */
   onConfirm?(): void;
   onClose(): void;
@@ -316,7 +321,7 @@ export function Confirm({
   return (
     <dialog
       ref={dialog}
-      className="dialog"
+      className={wide ? "dialog dialog-wide" : "dialog"}
       onClose={onClose}
       onClick={(event) => event.target === dialog.current && dialog.current.close()}
     >
@@ -337,7 +342,7 @@ export function Confirm({
               Cancel
             </button>
           )}
-          <button type="submit" className="button button-primary">
+          <button type="submit" className="button button-primary" disabled={!ready}>
             {action}
           </button>
         </div>

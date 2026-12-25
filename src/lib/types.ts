@@ -36,7 +36,7 @@ export interface FileInfo {
   /** Has unsaved changes. */
   changed: boolean;
   missingLines: number;
-  /** Slot and type of each effect whose settings are not understood yet. */
+  /** Slot and name of each effect with a setting that could not be read. */
   unreadEffects: [string, string][];
 }
 

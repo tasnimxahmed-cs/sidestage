@@ -1,5 +1,6 @@
 import { demoFiles } from "./demo-files";
 import openingState from "./demo-state.json";
+import { initialSettings } from "./effects";
 import { faderToDb } from "./scale";
 import type { MixerEvent, MixerInfo, Transport, Value } from "./types";
 
@@ -62,6 +63,18 @@ export function browserDemo(): Transport {
     const raw = (db: number) => Math.round(Math.max(-128, Math.min(0, db)) * 256);
     emit({ type: "meters", id: 1, values: all.map(raw) });
 
+    // In, ten meters of its own, and out, for each of the four effects.
+    const effects = [1, 2, 3, 4].flatMap((slot) => {
+      const inserted = number(`/fx/${slot}/insert`) === 1;
+      const sides = [2 * slot - 1, 2 * slot].map((side) => {
+        if (!inserted) return sends[5 + slot]!;
+        const user = levels.findIndex((_, i) => number(`/ch/${String(i + 1).padStart(2, "0")}/insert/fxslot`) === side);
+        return levels[user] ?? -128;
+      });
+      return [...sides, ...new Array<number>(10).fill(0), ...sides.map((level) => level - 3)];
+    });
+    emit({ type: "meters", id: 3, values: effects.map(raw) });
+
     const dynamics = new Array<number>(39).fill(0);
     levels.forEach((level, i) => {
       const base = `/ch/${String(i + 1).padStart(2, "0")}`;
@@ -103,6 +116,8 @@ export function browserDemo(): Transport {
         change(solos.map((key) => [key, 0]));
       } else {
         params.set(address, value);
+        const slot = /^\/fx\/(\d)\/type$/.exec(address)?.[1];
+        if (slot) setTimeout(() => change(initialSettings(Number(slot), Number(value))), 150);
       }
     },
     files: demoFiles(params, (done, total) => {

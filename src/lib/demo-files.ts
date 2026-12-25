@@ -1,3 +1,4 @@
+import { initialSettings } from "./effects";
 import type { Change, FileAccess, FileInfo, Part, Value } from "./types";
 
 /** Files for the browser demo: enough to design the screens against. */
@@ -7,6 +8,7 @@ export function demoFiles(mixer: Map<string, Value>, onEvent: (done: number, tot
   let stopped = false;
 
   const partOf = (address: string): Part => {
+    if (/^\/fx\/|\/insert\//.test(address)) return "effects";
     if (address.startsWith("/headamp")) return address.endsWith("gain") ? "gain" : "phantom";
     if (/config\/(name|color)$/.test(address)) return "names";
     if (/\/on$/.test(address) && /\/mix\/on$|^\/dca/.test(address)) return "mutes";
@@ -59,7 +61,11 @@ export function demoFiles(mixer: Map<string, Value>, onEvent: (done: number, tot
     save: async () => info && (info = { ...info, changed: false }),
     close: async () => void (info = undefined),
     values: async () => [...file],
-    set: async (address, value) => void file.set(address, value),
+    set: async (address, value) => {
+      file.set(address, value);
+      const slot = /^\/fx\/(\d)\/type$/.exec(address)?.[1];
+      if (slot) for (const [key, start] of initialSettings(Number(slot), Number(value))) file.set(key, start);
+    },
     compare: async () => changes(),
     check: async (_channel, addresses) =>
       addresses.includes("/headamp/01/gain")

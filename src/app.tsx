@@ -8,15 +8,17 @@ import { ChannelView } from "./views/channel";
 import { ConnectView } from "./views/connect";
 import { EditView } from "./views/edit";
 import { FileView } from "./views/file";
+import { FxView } from "./views/fx";
 import { MixerView, START_PLACE, type MixerPlace } from "./views/mixer";
 import { SnapshotsView } from "./views/snapshots";
 
 const SOLOS = allStrips.map((strip) => strip.solo);
 
-type View = "mixer" | "channel" | "snapshots" | "file";
+type View = "mixer" | "channel" | "fx" | "snapshots" | "file";
 const VIEWS: { id: View; label: string }[] = [
   { id: "mixer", label: "Mixer" },
   { id: "channel", label: "Channel" },
+  { id: "fx", label: "FX" },
   { id: "snapshots", label: "Snapshots" },
   { id: "file", label: "File" },
 ];
@@ -35,6 +37,7 @@ export function App() {
   const { theme, flip } = useTheme();
   const [view, setView] = useState<View>("mixer");
   const [strip, setStrip] = useState<Strip>(channels[0]!);
+  const [slot, setSlot] = useState(1);
   const [place, setPlace] = useState<MixerPlace>(START_PLACE);
   const [editing, setEditing] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -97,7 +100,8 @@ export function App() {
             Clear Solo
           </button>
           <button className="toggle" onClick={flip}>
-            {theme === "dark" ? "Light Theme" : "Dark Theme"}
+            {theme === "dark" ? "Light" : "Dark"}
+            <span className="toggle-extra"> Theme</span>
           </button>
         </div>
         {!lost && status.sync < 1 && (
@@ -123,7 +127,17 @@ export function App() {
             }}
           />
         )}
-        {view === "channel" && <ChannelView strip={strip} onPick={setStrip} />}
+        {view === "channel" && (
+          <ChannelView
+            strip={strip}
+            onPick={setStrip}
+            onFx={(opened) => {
+              setSlot(opened);
+              setView("fx");
+            }}
+          />
+        )}
+        {view === "fx" && <FxView slot={slot} onPick={setSlot} />}
         {view === "snapshots" && <SnapshotsView />}
         {view === "file" && <FileView onEdit={() => setEditing(true)} />}
       </main>

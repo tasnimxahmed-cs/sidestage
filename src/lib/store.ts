@@ -122,7 +122,25 @@ export class MixerStore {
   private apply(address: string, value: Value) {
     if (this.values.get(address) === value) return;
     this.values.set(address, value);
+    if (/^\/fx\/\d\/type$/.test(address)) this.forgetSettings(address.replace("type", "par/"));
     this.listeners.get(address)?.forEach((listener) => listener());
+  }
+
+  /** Another effect has other settings. Showing the old ones there would be a guess. */
+  private forgetSettings(prefix: string) {
+    const old = (map: Map<string, unknown>) => [...map.keys()].filter((address) => address.startsWith(prefix));
+    for (const address of old(this.outgoing)) this.outgoing.delete(address);
+    for (const address of old(this.values)) {
+      this.values.delete(address);
+      this.listeners.get(address)?.forEach((listener) => listener());
+    }
+  }
+
+  /** Shows values without sending them. Effect types go first: they clear their old settings. */
+  learn(values: [string, Value][]) {
+    const isType = ([address]: [string, Value]) => address.endsWith("/type") && address.startsWith("/fx/");
+    for (const entry of values.filter(isType)) this.apply(...entry);
+    for (const entry of values) if (!isType(entry)) this.apply(...entry);
   }
 
   private update(status: Partial<Status>) {
@@ -159,7 +177,7 @@ export class MixerStore {
   private receive(event: MixerEvent) {
     switch (event.type) {
       case "params":
-        for (const [address, value] of event.values) this.apply(address, value);
+        this.learn(event.values);
         break;
       case "meters":
         this.meterListeners.get(event.id)?.forEach((listener) => listener(event.values));

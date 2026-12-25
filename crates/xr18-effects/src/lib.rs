@@ -74,7 +74,6 @@ pub enum Shape {
     Choice {
         /// As written in files. `2POL|OFF` means that both are read and the first is
         /// written: the mixer and X AIR Edit do not always use the same word.
-        #[serde(skip)]
         words: &'static [&'static str],
         names: &'static [&'static str],
     },

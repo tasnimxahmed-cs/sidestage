@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import openingState from "./demo-state.json";
 import { GROUPS, describe, grouped, readable, stripOf, warningText } from "./describe";
+import { EFFECTS } from "./effects";
 import type { Change } from "./types";
 
 const inFiles = Object.keys(openingState).filter((address) => !address.startsWith("/-"));
@@ -53,4 +54,16 @@ test("a warning says how much, on what, and who hears it", () => {
   expect(warningText({ type: "phantomTurnsOn", input: 5, heardOn: muted }, name)).toBe(
     "48 V turns on for input 5. Heard on Ch 5, muted for now.",
   );
+});
+
+test("an effect's settings are named after the effect in the slot", () => {
+  const sub = () => EFFECTS.find((effect) => effect.code === "SUB");
+  expect(describe("/fx/1/par/09", sub).label).toBe("FX 1 Side B, 1 Octave Down");
+  expect(describe("/fx/1/par/09").label).toBe("FX 1 Setting 9");
+  expect(readable("/fx/1/par/07", "LO", sub)).toBe("Low");
+  expect(readable("/fx/1/type", "SUB")).toBe("Sub Octaver");
+  expect(readable("/fx/1/insert", "OFF")).toBe("Send Effect");
+  expect(readable("/ch/01/insert/fxslot", "Fx1A")).toBe("FX 1 A");
+  const hall = () => EFFECTS[0];
+  expect(readable("/fx/2/par/04", "5k74", hall)).toBe("5.74 kHz");
 });

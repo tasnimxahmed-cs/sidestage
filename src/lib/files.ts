@@ -59,6 +59,8 @@ export class FileDesk {
   private async edit(address: string, value: Value) {
     try {
       await this.files.set(address, value);
+      // Another effect brings its own settings.
+      if (/^\/fx\/\d\/type$/.test(address)) this.desk.learn(await this.files.values());
       const { info } = this.state;
       if (info && !info.changed) this.update({ info: { ...info, changed: true } });
     } catch (error) {

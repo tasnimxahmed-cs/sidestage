@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { COMP_RATIOS, EQ_TYPES, GATE_MODES, dbToFader, scales } from "../lib/scale";
+import { canInsert, insertSlot, slotOfReturn, useEffectIn } from "../lib/effects";
 import { useKnown, useNumber } from "../lib/store";
-import { canSend, headamp, lineIn, sections, sendLevel, sendTargets, type Strip } from "../lib/strips";
+import { buses, canSend, fxSends, headamp, lineIn, sections, sendLevel, sendTargets, type Strip } from "../lib/strips";
 import { Choice, Meter, ParamSlider, Toggle, useStripColor, useStripName } from "../ui/controls";
 import { EqGraph } from "../ui/eq";
 import { Identity } from "../ui/identity";
+import { InsertCard, MainSettings } from "../ui/effect";
 import { StripView } from "../ui/strip";
 
 function PickerItem({ strip, active, onPick }: { strip: Strip; active: boolean; onPick(strip: Strip): void }) {
@@ -111,6 +113,51 @@ function SendRow({ strip, target, send }: { strip: Strip; target: Strip; send: s
   return <ParamSlider address={sendLevel(strip, send)} label={name} scale={scales.level} neutral={dbToFader(0)} />;
 }
 
+/** An FX send, unless that effect is an insert and hears nothing from it. */
+function FxSendRow({ strip, slot, send }: { strip: Strip; slot: number; send: string }) {
+  const name = useStripName(fxSends[slot - 1]!);
+  const effect = useEffectIn(slot);
+  const insert = useNumber(`/fx/${slot}/insert`) === 1;
+  if (insert) return <p className="card-note">FX {slot} ({effect?.name}) is an insert.</p>;
+  return <ParamSlider address={sendLevel(strip, send)} label={name} scale={scales.level} neutral={dbToFader(0)} />;
+}
+
+function SendCards({ strip }: { strip: Strip }) {
+  return (
+    <>
+      <section className="card">
+        <header>
+          <h2>FX Sends</h2>
+        </header>
+        {sendTargets.slice(buses.length).map(({ send }, i) => (
+          <FxSendRow key={send} strip={strip} slot={i + 1} send={send} />
+        ))}
+      </section>
+      <section className="card">
+        <header>
+          <h2>Bus Sends</h2>
+        </header>
+        {sendTargets.slice(0, buses.length).map((t) => (
+          <SendRow key={t.send} strip={strip} target={t.strip} send={t.send} />
+        ))}
+      </section>
+    </>
+  );
+}
+
+/** On an FX return: the effect that is heard there. */
+function ReturnCard({ slot, onFx }: { slot: number; onFx?(slot: number): void }) {
+  const effect = useEffectIn(slot);
+  return (
+    <section className="card">
+      <header>
+        <h2>{effect?.name ?? "Effect"}</h2>
+      </header>
+      <MainSettings place={{ slot, side: "Both" }} onFx={onFx} />
+    </section>
+  );
+}
+
 function EqCard({ strip }: { strip: Strip }) {
   const [chosen, setChosen] = useState(0);
   const band = Math.min(chosen, strip.eqBands - 1);
@@ -139,11 +186,16 @@ function EqCard({ strip }: { strip: Strip }) {
 export function ChannelView({
   strip,
   onPick,
+  onFx,
 }: {
   strip: Strip;
   /** Left out for a preset, which has only one channel. */
   onPick?(strip: Strip): void;
+  /** Opens a slot in the FX view. */
+  onFx?(slot: number): void;
 }) {
+  const hasInsert = useKnown(insertSlot(strip));
+  const returned = slotOfReturn(strip);
   const hasSends = useKnown(sendLevel(strip, "01"));
   return (
     <div className="channel">
@@ -166,15 +218,10 @@ export function ChannelView({
         {strip === lineIn && <LineInCard />}
         {strip.kind === "channel" && <GateCard strip={strip} />}
         {strip.compMeter !== undefined && <CompressorCard strip={strip} />}
+        {canInsert(strip) && (onPick || hasInsert) && <InsertCard strip={strip} onFx={onFx} />}
+        {returned && <ReturnCard slot={returned} onFx={onFx} />}
         {canSend(strip) && (onPick || hasSends) && (
-          <section className="card">
-            <header>
-              <h2>Sends</h2>
-            </header>
-            {sendTargets.map((t) => (
-              <SendRow key={t.send} strip={strip} target={t.strip} send={t.send} />
-            ))}
-          </section>
+          <SendCards strip={strip} />
         )}
       </div>
       {onPick && <StripView key={`${strip.id} fader`} strip={strip} />}
