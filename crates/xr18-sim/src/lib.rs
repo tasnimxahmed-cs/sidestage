@@ -142,7 +142,7 @@ impl Desk {
         }
         match message.address.as_str() {
             "/xinfo" => {
-                let args = ["127.0.0.1", "Demo mixer", "XR18", "1.22"]
+                let args = ["127.0.0.1", "Demo Mixer", "XR18", "1.22"]
                     .map(|t| Arg::Value(Value::Text(t.into())));
                 self.send(&Message { address: "/xinfo".into(), args: args.into() }, from).await;
             }

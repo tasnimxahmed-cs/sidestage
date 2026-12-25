@@ -82,9 +82,9 @@ export function App() {
           ))}
         </nav>
         <div className="topbar-end">
-          <span className="topbar-label">Mute groups</span>
+          <span className="topbar-label">Mute Groups</span>
           {[1, 2, 3, 4].map((n) => (
-            <Toggle key={n} address={`/config/mute/${n}`} tone="mute" label={`Mute group ${n}`}>
+            <Toggle key={n} address={`/config/mute/${n}`} tone="mute" label={`Mute Group ${n}`}>
               {n}
             </Toggle>
           ))}
@@ -94,14 +94,14 @@ export function App() {
             disabled={!editable || !soloed}
             onClick={() => mixer().trigger("/-action/clearsolo", 1)}
           >
-            Clear solo
+            Clear Solo
           </button>
           <button className="toggle" onClick={flip}>
-            {theme === "dark" ? "Light theme" : "Dark theme"}
+            {theme === "dark" ? "Light Theme" : "Dark Theme"}
           </button>
         </div>
         {!lost && status.sync < 1 && (
-          <div className="sync" role="progressbar" aria-label="Reading the mixer" aria-valuenow={Math.round(status.sync * 100)}>
+          <div className="sync" role="progressbar" aria-label="Reading the Mixer" aria-valuenow={Math.round(status.sync * 100)}>
             <div style={{ transform: `scaleX(${status.sync})` }} />
           </div>
         )}

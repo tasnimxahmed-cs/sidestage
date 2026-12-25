@@ -237,7 +237,8 @@ export function Toggle({
   label?: string;
   tone?: "accent" | "mute" | "solo";
   inverted?: boolean;
-  confirm?: string;
+  /** Asks first. */
+  confirm?: { title: string; note: string };
 }) {
   const desk = useDesk();
   const value = useNumber(address);
@@ -260,11 +261,13 @@ export function Toggle({
       </button>
       {asking && confirm && (
         <Confirm
-          title={confirm}
-          action={active ? "Turn off" : "Turn on"}
+          title={confirm.title}
+          action={active ? "Turn Off" : "Turn On"}
           onConfirm={flip}
           onClose={() => setAsking(false)}
-        />
+        >
+          <p className="quiet">{confirm.note}</p>
+        </Confirm>
       )}
     </>
   );

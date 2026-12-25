@@ -28,7 +28,7 @@ export function EditView({ onDone, lost }: { onDone(): void; lost: boolean }) {
         <header className="topbar">
           <div className="edit-name">
             <strong title={info.name}>{info.name}</strong>
-            <span className="quiet">{info.changed ? "Not saved" : "Saved"}</span>
+            <span className="quiet">{info.changed ? "Not Saved" : "Saved"}</span>
           </div>
           {scene && (
             <nav className="segments segments-main" aria-label="Views">
@@ -43,9 +43,9 @@ export function EditView({ onDone, lost }: { onDone(): void; lost: boolean }) {
           <div className="topbar-end">
             {scene && (
               <>
-                <span className="topbar-label">Mute groups</span>
+                <span className="topbar-label">Mute Groups</span>
                 {[1, 2, 3, 4].map((n) => (
-                  <Toggle key={n} address={`/config/mute/${n}`} tone="mute" label={`Mute group ${n}`}>
+                  <Toggle key={n} address={`/config/mute/${n}`} tone="mute" label={`Mute Group ${n}`}>
                     {n}
                   </Toggle>
                 ))}
@@ -55,7 +55,7 @@ export function EditView({ onDone, lost }: { onDone(): void; lost: boolean }) {
               Save
             </button>
             <button className="toggle" onClick={() => void save(true)}>
-              Save as
+              Save As
             </button>
             <button className="toggle edit-done" onClick={onDone}>
               Done

@@ -3,7 +3,7 @@ import openingState from "./demo-state.json";
 import { faderToDb } from "./scale";
 import type { MixerEvent, MixerInfo, Transport, Value } from "./types";
 
-const INFO: MixerInfo = { ip: "127.0.0.1", name: "Demo mixer", model: "XR18", firmware: "1.22" };
+const INFO: MixerInfo = { ip: "127.0.0.1", name: "Demo Mixer", model: "XR18", firmware: "1.22" };
 
 /** An in-browser stand-in for crates/xr18-sim, just rich enough to design against. */
 export function browserDemo(): Transport {

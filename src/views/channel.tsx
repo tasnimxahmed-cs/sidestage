@@ -79,7 +79,7 @@ function InputCard({ strip }: { strip: Strip }) {
     <section className="card">
       <header>
         <h2>Input</h2>
-        {patched && <span className="card-note">{isMic ? `Mic ${source}` : source <= 18 ? "Line in" : "No input"}</span>}
+        {patched && <span className="card-note">{isMic ? `Mic ${source}` : source <= 18 ? "Line In" : "No Input"}</span>}
       </header>
       {patched && source <= 18 && (
         <ParamSlider
@@ -88,12 +88,12 @@ function InputCard({ strip }: { strip: Strip }) {
           scale={isMic ? scales.micGain : scales.lineGain}
         />
       )}
-      <ParamSlider address={`${strip.base}/preamp/hpf`} label="Low cut frequency" scale={scales.lowCut} />
+      <ParamSlider address={`${strip.base}/preamp/hpf`} label="Low Cut Frequency" scale={scales.lowCut} />
       <div className="card-toggles">
-        <Toggle address={`${strip.base}/preamp/hpon`}>Low cut</Toggle>
-        <Toggle address={`${strip.base}/preamp/invert`}>Flip polarity</Toggle>
+        <Toggle address={`${strip.base}/preamp/hpon`}>Low Cut</Toggle>
+        <Toggle address={`${strip.base}/preamp/invert`}>Flip Polarity</Toggle>
         {patched && isMic && (
-          <Toggle address={`${headamp(source)}/phantom`} tone="mute" confirm="Change 48 V phantom power? Mute the channel first, because it can pop loudly.">
+          <Toggle address={`${headamp(source)}/phantom`} tone="mute" confirm={{ title: "Change 48 V Phantom Power?", note: "Mute the channel first, because it can pop loudly." }}>
             48 V
           </Toggle>
         )}
@@ -108,7 +108,7 @@ function GateCard({ strip }: { strip: Strip }) {
     <section className="card">
       <header>
         <h2>Gate</h2>
-        <Toggle address={`${base}/on`} label="Gate on" />
+        <Toggle address={`${base}/on`} label="Gate On" />
         {strip.gateMeter !== undefined && <Meter packet={6} index={strip.gateMeter} reduction />}
       </header>
       <ParamSlider address={`${base}/thr`} label="Threshold" scale={scales.gateThreshold} />
@@ -127,11 +127,11 @@ function CompressorCard({ strip }: { strip: Strip }) {
     <section className="card">
       <header>
         <h2>Compressor</h2>
-        <Toggle address={`${base}/on`} label="Compressor on" />
+        <Toggle address={`${base}/on`} label="Compressor On" />
         {strip.compMeter !== undefined && <Meter packet={6} index={strip.compMeter} reduction />}
       </header>
       <ParamSlider address={`${base}/thr`} label="Threshold" scale={scales.compThreshold} />
-      <ParamSlider address={`${base}/mgain`} label="Makeup gain" scale={scales.compMakeup} neutral={0} />
+      <ParamSlider address={`${base}/mgain`} label="Makeup Gain" scale={scales.compMakeup} neutral={0} />
       <ParamSlider address={`${base}/attack`} label="Attack" scale={scales.attack} />
       <ParamSlider address={`${base}/release`} label="Release" scale={scales.release} />
       <ParamSlider address={`${base}/knee`} label="Knee" scale={scales.compKnee} />
@@ -155,7 +155,7 @@ function EqCard({ strip }: { strip: Strip }) {
     <section className="card card-eq">
       <header>
         <h2>EQ</h2>
-        <Toggle address={`${strip.base}/eq/on`} label="EQ on" />
+        <Toggle address={`${strip.base}/eq/on`} label="EQ On" />
         {graphic && (
           <span className="card-note">Set to graphic EQ on the mixer, so these bands are not in use.</span>
         )}

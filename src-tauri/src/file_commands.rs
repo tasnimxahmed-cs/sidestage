@@ -105,9 +105,9 @@ async fn save(app: &App, window: &WebviewWindow, ask: bool) -> Result<Option<Fil
         .dialog()
         .file()
         .set_parent(window)
-        .set_title("Save as")
+        .set_title("Save As")
         .set_file_name(&name)
-        .add_filter("X AIR Edit file", &[extension]);
+        .add_filter("X AIR Edit File", &[extension]);
     if let Some(folder) = folder {
         dialog = dialog.set_directory(folder);
     }
@@ -174,8 +174,8 @@ pub fn stop_sending(app: State<'_, App>) -> Result<(), AppError> {
 
 /// Asks before unsaved work is lost with the window. True if it must stay open.
 pub fn keep_open(app: &AppHandle, label: &str) -> bool {
-    const SAVE: &str = "Save and close";
-    const DISCARD: &str = "Close without saving";
+    const SAVE: &str = "Save and Close";
+    const DISCARD: &str = "Close Without Saving";
     let name = match app.state::<App>().file().as_ref() {
         Some(file) if file.changed() => file.name().to_owned(),
         _ => return false,
@@ -190,7 +190,7 @@ pub fn keep_open(app: &AppHandle, label: &str) -> bool {
         .buttons(MessageDialogButtons::YesNoCancelCustom(
             SAVE.into(),
             DISCARD.into(),
-            "Keep open".into(),
+            "Keep Open".into(),
         ))
         .show_with_result(move |answer| match answer {
             MessageDialogResult::Custom(text) if text == DISCARD => drop(window.destroy()),
@@ -207,7 +207,7 @@ async fn save_and_close(window: WebviewWindow) {
         Ok(Some(_)) => drop(window.destroy()),
         Ok(None) => {}
         Err(error) => {
-            let dialog = window.dialog().message(error.to_string()).title("Not saved");
+            let dialog = window.dialog().message(error.to_string()).title("Not Saved");
             dialog.kind(MessageDialogKind::Error).parent(&window).show(|_| {});
         }
     }

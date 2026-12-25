@@ -26,7 +26,7 @@ pub enum FileProblem {
     Invalid(String, FileError),
     #[error("{0} could not be saved. {1}")]
     Unwritable(String, io::Error),
-    #[error("{0} was changed by another program since you opened it. Use Save as to keep both.")]
+    #[error("{0} was changed by another program since you opened it. Use Save As to keep both.")]
     ChangedElsewhere(String),
     #[error("{0} already exists. Choose another name.")]
     Exists(String),
@@ -112,7 +112,7 @@ impl OpenFile {
     /// A new file with the mixer's present state: all of it, or one channel's.
     pub fn from_mixer(channel: Option<u8>, state: &MixerState) -> Result<Self, FileProblem> {
         let (kind, base, name) = match channel {
-            None => (Kind::Scene, String::new(), "New scene.scn"),
+            None => (Kind::Scene, String::new(), "New Scene.scn"),
             Some(n) => (Kind::ChannelPreset, channel_base(n)?, "New preset.chn"),
         };
         let read = |address: &str| mixer_value(state, &format!("{base}{address}"));

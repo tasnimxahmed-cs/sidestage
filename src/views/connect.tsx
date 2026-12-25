@@ -48,7 +48,7 @@ export function ConnectView({ onEdit }: { onEdit(): void }) {
   return (
     <main className="connect">
       <div className="connect-panel">
-        <h1>Connect to your mixer</h1>
+        <h1>Connect to Your Mixer</h1>
         <div className="connect-found" aria-live="polite">
           {found === undefined && <p className="quiet">Looking on this network…</p>}
           {found?.map((info) => (
@@ -66,11 +66,11 @@ export function ConnectView({ onEdit }: { onEdit(): void }) {
           )}
         </div>
         <button className="button" onClick={search} disabled={found === undefined || busy}>
-          Search again
+          Search Again
         </button>
         <form className="connect-manual" onSubmit={submit}>
           <label className="field">
-            Mixer address
+            Mixer Address
             <input
               value={ip}
               inputMode="decimal"
@@ -88,10 +88,10 @@ export function ConnectView({ onEdit }: { onEdit(): void }) {
           </p>
         )}
         <button className="button button-quiet" onClick={() => connect("demo")} disabled={busy}>
-          Try it with a demo mixer
+          Try It with a Demo Mixer
         </button>
         <div className="connect-file">
-          <h2>Work without a mixer</h2>
+          <h2>Work Without a Mixer</h2>
           <button className="button" onClick={openFile} disabled={busy}>
             {file.info ? `Continue with ${file.info.name}` : "Open a scene or preset"}
           </button>

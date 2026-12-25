@@ -5,20 +5,20 @@ import type { Change, Part, Warning } from "./types";
 /** Turns the mixer's addresses and a file's spelling into words. */
 
 export const PARTS: { id: Part; label: string }[] = [
-  { id: "names", label: "Names and colors" },
-  { id: "gain", label: "Preamp gain" },
+  { id: "names", label: "Names and Colors" },
+  { id: "gain", label: "Preamp Gain" },
   { id: "phantom", label: "48 V" },
-  { id: "lowCut", label: "Low cut and polarity" },
+  { id: "lowCut", label: "Low Cut and Polarity" },
   { id: "gate", label: "Gate" },
   { id: "eq", label: "EQ" },
   { id: "compressor", label: "Compressor" },
-  { id: "faders", label: "Faders and pan" },
+  { id: "faders", label: "Faders and Pan" },
   { id: "mutes", label: "Mutes" },
   { id: "sends", label: "Sends" },
-  { id: "groups", label: "DCAs and mute groups" },
-  { id: "effects", label: "Effects and inserts" },
+  { id: "groups", label: "DCAs and Mute Groups" },
+  { id: "effects", label: "Effects and Inserts" },
   { id: "routing", label: "Routing" },
-  { id: "settings", label: "Links, solo and automix" },
+  { id: "settings", label: "Links, Solo and Automix" },
 ];
 
 export const COLORS = ["None", "Red", "Green", "Yellow", "Blue", "Magenta", "Cyan", "White"];
@@ -29,68 +29,68 @@ const LEAVES: Record<string, string> = {
   "config/name": "Name",
   "config/color": "Color",
   "config/insrc": "Input",
-  "config/rtnsrc": "USB return",
-  "preamp/rtntrim": "USB trim",
+  "config/rtnsrc": "USB Return",
+  "preamp/rtntrim": "USB Trim",
   "preamp/rtnsw": "Listens to USB",
-  "preamp/invert": "Polarity flipped",
-  "preamp/hpon": "Low cut",
-  "preamp/hpf": "Low cut frequency",
+  "preamp/invert": "Polarity Flipped",
+  "preamp/hpon": "Low Cut",
+  "preamp/hpf": "Low Cut Frequency",
   "eq/on": "EQ",
-  "eq/mode": "EQ kind",
+  "eq/mode": "EQ Kind",
   "mix/on": "Mute",
   "mix/fader": "Fader",
-  "mix/lr": "Feeds main",
+  "mix/lr": "Feeds Main",
   "mix/pan": "Pan",
   "grp/dca": "DCAs",
-  "grp/mute": "Mute groups",
+  "grp/mute": "Mute Groups",
   "insert/on": "Insert",
-  "insert/fxslot": "Insert effect",
-  "automix/group": "Automix group",
-  "automix/weight": "Automix weight",
+  "insert/fxslot": "Insert Effect",
+  "automix/group": "Automix Group",
+  "automix/weight": "Automix Weight",
   on: "Mute",
   fader: "Fader",
 };
 
 const DYNAMICS: Record<string, string> = {
   on: "",
-  mode: "type",
-  thr: "threshold",
-  range: "range",
-  attack: "attack",
-  hold: "hold",
-  release: "release",
-  keysrc: "key source",
-  det: "detector",
-  env: "curve",
-  ratio: "ratio",
-  knee: "knee",
-  mgain: "makeup gain",
-  mix: "mix",
-  auto: "automatic timing",
-  "filter/on": "key filter",
-  "filter/type": "key filter type",
-  "filter/f": "key filter frequency",
+  mode: "Type",
+  thr: "Threshold",
+  range: "Range",
+  attack: "Attack",
+  hold: "Hold",
+  release: "Release",
+  keysrc: "Key Source",
+  det: "Detector",
+  env: "Curve",
+  ratio: "Ratio",
+  knee: "Knee",
+  mgain: "Makeup Gain",
+  mix: "Mix",
+  auto: "Automatic Timing",
+  "filter/on": "Key Filter",
+  "filter/type": "Key Filter Type",
+  "filter/f": "Key Filter Frequency",
 };
 
 const SETTINGS: Record<string, string> = {
-  "linkcfg/preamp": "Links include the preamp",
-  "linkcfg/eq": "Links include the EQ",
-  "linkcfg/dyn": "Links include dynamics",
-  "linkcfg/fdrmute": "Links include fader and mute",
-  "solo/level": "Solo level",
-  "solo/source": "Monitor source",
-  "solo/sourcetrim": "Monitor trim",
-  "solo/chmode": "Channel solo point",
-  "solo/busmode": "Bus solo point",
-  "solo/dimatt": "Dim amount",
+  "linkcfg/preamp": "Links Include the Preamp",
+  "linkcfg/eq": "Links Include the EQ",
+  "linkcfg/dyn": "Links Include Dynamics",
+  "linkcfg/fdrmute": "Links Include Fader and Mute",
+  "solo/level": "Solo Level",
+  "solo/source": "Monitor Source",
+  "solo/sourcetrim": "Monitor Trim",
+  "solo/chmode": "Channel Solo Point",
+  "solo/busmode": "Bus Solo Point",
+  "solo/dimatt": "Dim Amount",
   "solo/dim": "Dim",
-  "solo/mono": "Monitor in mono",
-  "solo/mute": "Monitor mute",
+  "solo/mono": "Monitor in Mono",
+  "solo/mute": "Monitor Mute",
   "solo/dimpfl": "Dim on PFL",
 };
 
 const OUTPUTS: Record<string, string> = { main: "Main", aux: "Aux", p16: "Ultranet", usb: "USB" };
-const EQ_PARTS: Record<string, string> = { type: "type", f: "frequency", g: "gain", q: "width (Q)" };
+const EQ_PARTS: Record<string, string> = { type: "Type", f: "Frequency", g: "Gain", q: "Width (Q)" };
 
 export interface Place {
   /** A strip's address, or one of `GROUPS`. */
@@ -101,10 +101,10 @@ export interface Place {
 /** The groups that are not strips. */
 export const GROUPS: Record<string, string> = {
   preamps: "Preamps",
-  muteGroups: "Mute groups",
+  muteGroups: "Mute Groups",
   effects: "Effects",
   routing: "Outputs",
-  settings: "Links, solo and automix",
+  settings: "Links, Solo and Automix",
 };
 
 export const stripOf = (group: string): Strip | undefined => byBase.get(group);
@@ -118,12 +118,12 @@ function stripLeaf(leaf: string): string {
     const name = section === "gate" ? "Gate" : "Compressor";
     return `${name} ${DYNAMICS[tail] ?? tail}`.trim();
   }
-  if (section === "eq") return `EQ band ${rest[0]} ${EQ_PARTS[rest[1] ?? ""] ?? rest[1]}`;
+  if (section === "eq") return `EQ Band ${rest[0]} ${EQ_PARTS[rest[1] ?? ""] ?? rest[1]}`;
   if (section === "geq") return `Graphic EQ ${tail} Hz`;
   if (section === "mix") {
     const send = Number(rest[0]);
-    const target = send > 6 ? `FX ${send - 6}` : `bus ${send}`;
-    const what = { level: "", tap: " taken from", grpon: " as a subgroup", pan: " pan" }[rest[1] ?? ""];
+    const target = send > 6 ? `FX ${send - 6}` : `Bus ${send}`;
+    const what = { level: "", tap: " Taken From", grpon: " as a Subgroup", pan: " Pan" }[rest[1] ?? ""];
     return `Send to ${target}${what ?? ` ${rest[1]}`}`;
   }
   return leaf;
@@ -136,21 +136,21 @@ export function describe(address: string): Place {
   const n = Number(second);
   switch (first) {
     case "headamp":
-      return { group: "preamps", label: `Input ${n} ${rest[0] === "gain" ? "gain" : "48 V"}` };
+      return { group: "preamps", label: `Input ${n} ${rest[0] === "gain" ? "Gain" : "48 V"}` };
     case "fx": {
-      const what = rest[0] === "par" ? `setting ${Number(rest[1])}` : rest[0] === "type" ? "type" : "used as insert";
+      const what = rest[0] === "par" ? `Setting ${Number(rest[1])}` : rest[0] === "type" ? "Type" : "Used as Insert";
       return { group: "effects", label: `Effect ${n} ${what}` };
     }
     case "routing": {
       const output = `${OUTPUTS[second] ?? second} ${Number(rest[0])}`;
-      return { group: "routing", label: rest[1] === "pos" ? `${output} taken from` : output };
+      return { group: "routing", label: rest[1] === "pos" ? `${output} Taken From` : output };
     }
   }
-  if (second === "mute") return { group: "muteGroups", label: `Mute group ${rest[0]}` };
-  if (second === "chlink") return { group: "settings", label: `Channels ${rest[0]} linked` };
-  if (second === "buslink") return { group: "settings", label: `Buses ${rest[0]} linked` };
+  if (second === "mute") return { group: "muteGroups", label: `Mute Group ${rest[0]}` };
+  if (second === "chlink") return { group: "settings", label: `Channels ${rest[0]} Linked` };
+  if (second === "buslink") return { group: "settings", label: `Buses ${rest[0]} Linked` };
   if (second === "amixenable") return { group: "settings", label: `Automix ${rest[0]}` };
-  if (second === "amixlock") return { group: "settings", label: `Automix ${rest[0]} locked` };
+  if (second === "amixlock") return { group: "settings", label: `Automix ${rest[0]} Locked` };
   const leaf = `${second}/${rest.join("/")}`;
   return { group: "settings", label: SETTINGS[leaf] ?? leaf };
 }

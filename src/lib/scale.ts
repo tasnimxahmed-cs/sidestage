@@ -128,7 +128,7 @@ export const scales = {
 
 export const COMP_RATIOS = ["1.1", "1.3", "1.5", "2", "2.5", "3", "4", "5", "7", "10", "20", "100"];
 export const GATE_MODES = ["Gate", "Expand 2:1", "Expand 3:1", "Expand 4:1", "Duck"];
-export const EQ_TYPES = ["Low cut", "Low shelf", "Bell", "Vintage bell", "High shelf", "High cut"];
+export const EQ_TYPES = ["Low Cut", "Low Shelf", "Bell", "Vintage Bell", "High Shelf", "High Cut"];
 
 /** Raw meter value (1/256 dB) to a 0..1 bar length covering -60..0 dBFS. */
 export const meterLength = (raw: number) => clamp(raw / 256 / 60 + 1, 0, 1);

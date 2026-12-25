@@ -50,35 +50,35 @@ export function SnapshotsView() {
       <div className="snapshot-stage">
         <button className="snapshot-jump" disabled={!editable || !previous} onClick={() => previous && load(previous)}>
           <span>Previous</span>
-          <strong>{previous ? nameOfSlot(previous) : "Start of list"}</strong>
+          <strong>{previous ? nameOfSlot(previous) : "Start of List"}</strong>
         </button>
         <div className="snapshot-now">
           <span>Now</span>
-          <strong>{nameOfSlot(current) || "No snapshot loaded"}</strong>
+          <strong>{nameOfSlot(current) || "No Snapshot Loaded"}</strong>
         </div>
         <button className="snapshot-jump snapshot-next" disabled={!editable || !next} onClick={() => next && load(next)}>
           <span>Next</span>
-          <strong>{next ? nameOfSlot(next) : "End of list"}</strong>
+          <strong>{next ? nameOfSlot(next) : "End of List"}</strong>
         </button>
       </div>
       <div className="snapshot-bar">
         <label className="check">
           <input type="checkbox" checked={showEmpty} onChange={(event) => setShowEmpty(event.target.checked)} />
-          Show empty slots
+          Show Empty Slots
         </label>
         <button
           className="button"
           disabled={!editable || !selected || sending}
           onClick={() => selected && setSaving(nameOfSlot(selected))}
         >
-          Save mix here
+          Save Snapshot
         </button>
         <button
           className="button button-primary"
           disabled={!editable || !selected || !nameOfSlot(selected)}
           onClick={() => selected && load(selected)}
         >
-          Load snapshot
+          Load Snapshot
         </button>
       </div>
       <ol className="snapshot-list">
@@ -95,12 +95,12 @@ export function SnapshotsView() {
             </button>
           </li>
         ))}
-        {visible.length === 0 && <li className="snapshot-none">No snapshots yet. Show empty slots to save one.</li>}
+        {visible.length === 0 && <li className="snapshot-none">No snapshots yet. Turn on Show Empty Slots to save one.</li>}
       </ol>
       {selected !== undefined && saving !== undefined && (
         <Confirm
-          title={nameOfSlot(selected) ? `Replace “${nameOfSlot(selected)}”?` : `Save to slot ${selected}`}
-          action={nameOfSlot(selected) ? "Replace snapshot" : "Save snapshot"}
+          title={nameOfSlot(selected) ? `Replace “${nameOfSlot(selected)}”?` : `Save to Slot ${selected}`}
+          action={nameOfSlot(selected) ? "Replace Snapshot" : "Save Snapshot"}
           onConfirm={() => save(selected, saving.trim() || `Snapshot ${selected}`)}
           onClose={() => setSaving(undefined)}
         >

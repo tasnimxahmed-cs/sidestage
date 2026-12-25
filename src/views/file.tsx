@@ -266,7 +266,7 @@ function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
     <div className="file">
       <header className="file-head">
         <h2 title={info.name}>{info.name}</h2>
-        <span className="quiet">{info.changed ? "Not saved" : info.kind === "scene" ? "Scene" : "Channel preset"}</span>
+        <span className="quiet">{info.changed ? "Not Saved" : info.kind === "scene" ? "Scene" : "Channel preset"}</span>
         <div className="file-actions">
           <button className="button" onClick={onEdit}>
             Edit
@@ -275,7 +275,7 @@ function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
             Save
           </button>
           <button className="button" onClick={() => attempt(() => fileDesk().save(true))}>
-            Save as
+            Save As
           </button>
           <button
             className="button"
@@ -302,7 +302,7 @@ function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
       {report && <Report report={report} />}
       <div className="file-body">
         <fieldset className="file-parts" disabled={sending}>
-          <legend>Send these parts</legend>
+          <legend>Send These Parts</legend>
           {PARTS.map(({ id, label }) => {
             const count = comparison?.changes.filter((change) => change.part === id).length ?? 0;
             return (
@@ -333,9 +333,9 @@ function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
       {/* Below the lists, so that ticking a part does not move the next one. */}
       {warnings && warnings.length > 0 && <Warnings warnings={warnings} />}
       <footer className="file-foot">
-        {info.kind === "preset" && <ChannelSelect label="Send to" value={channel} onChange={(n) => fileDesk().choose({ channel: n })} />}
+        {info.kind === "preset" && <ChannelSelect label="Send To" value={channel} onChange={(n) => fileDesk().choose({ channel: n })} />}
         <button className="button button-quiet" disabled={sending || !editable} onClick={again}>
-          Compare again
+          Compare Again
         </button>
         {sending ? (
           <>
@@ -357,14 +357,14 @@ function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
             disabled={!editable || !chosen.length || !warnings}
             onClick={() => setAsking("send")}
           >
-            {chosen.length ? `Send ${plural(chosen.length, "change")}` : "Nothing to send"}
+            {chosen.length ? `Send ${plural(chosen.length, "Change")}` : "Nothing to Send"}
           </button>
         )}
       </footer>
       {asking === "send" && warnings && chosen.length > 0 && (
         <Confirm
-          title={`Send ${plural(chosen.length, "change")} to ${goal}?`}
-          action={warnings.length ? "Send anyway" : "Send"}
+          title={`Send ${plural(chosen.length, "Change")} to ${goal}?`}
+          action={warnings.length ? "Send Anyway" : "Send"}
           onConfirm={() => void send()}
           onClose={() => setAsking(undefined)}
         >
@@ -377,8 +377,8 @@ function Open({ info, onEdit }: { info: FileInfo; onEdit(): void }) {
       )}
       {asking === "close" && (
         <Confirm
-          title={`Close ${info.name} without saving?`}
-          action="Close without saving"
+          title={`Close ${info.name} Without Saving?`}
+          action="Close Without Saving"
           onConfirm={() => void close()}
           onClose={() => setAsking(undefined)}
         >

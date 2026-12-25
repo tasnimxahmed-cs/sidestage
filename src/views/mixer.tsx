@@ -65,7 +65,7 @@ export function MixerView({
   return (
     <div className="mixer" data-sends={activeSend !== undefined}>
       <div className="mixer-bar">
-        <div className="segments" role="group" aria-label="Strips to show">
+        <div className="segments" role="group" aria-label="Strips to Show">
           {layers.map((l) => (
             <button
               key={l.id}
@@ -91,10 +91,10 @@ export function MixerView({
           </div>
         )}
         {canShowSends && (
-          <div className="segments segments-sends" role="group" aria-label="What the faders control">
-            <span className="segments-label">Faders set</span>
+          <div className="segments segments-sends" role="group" aria-label="What the Faders Control">
+            <span className="segments-label">Faders Set</span>
             <button className="segment" aria-pressed={!activeSend} onClick={() => onPlace({ ...place, send: undefined })}>
-              Main mix
+              Main Mix
             </button>
             {sendTargets.map((t) => (
               <SendButton

@@ -49,7 +49,7 @@ export const returns = [
   mixStrip({
     kind: "return",
     base: "/rtn/aux",
-    fallback: "Aux in",
+    fallback: "Aux In",
     pan: "/rtn/aux/mix/pan",
     solo: solo(17),
     meters: [16, 17],
@@ -59,7 +59,7 @@ export const returns = [
     mixStrip({
       kind: "return",
       base: `/rtn/${n}`,
-      fallback: `FX ${n} return`,
+      fallback: `FX ${n} Return`,
       pan: `/rtn/${n}/mix/pan`,
       solo: solo(17 + n),
       meters: [16 + 2 * n, 17 + 2 * n],
@@ -85,7 +85,7 @@ export const fxSends = times(4, (n) =>
   mixStrip({
     kind: "fxsend",
     base: `/fxsend/${n}`,
-    fallback: `FX ${n} send`,
+    fallback: `FX ${n} Send`,
     solo: solo(45 + n),
     meters: [31 + n],
     eqBands: 0,
