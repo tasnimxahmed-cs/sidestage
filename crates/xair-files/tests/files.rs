@@ -371,3 +371,20 @@ fn places_and_words_match_x_air_edit() {
     scene.set("/config/solo/sourcetrim", &Value::Float(1.0)).unwrap();
     assert!(line(&scene, "/config/solo ").contains(" 18.0 "), "{}", line(&scene, "/config/solo "));
 }
+
+/// The mixer tells and takes whole lines, so the order of their values has to be right. X AIR Edit read
+/// a pretend mixer that answered in the order of these files.
+#[test]
+fn the_mixers_lines_are_the_lines_of_a_scene() {
+    let registry = xr18_core::params::registry();
+    let mut count = 0;
+    for node in &xair_files::layout::scene().nodes {
+        let addresses: Vec<&String> = node.fields.iter().map(|field| &field.address).collect();
+        if let [_, _, ..] = addresses[..] {
+            let line = registry.line(&node.path).unwrap_or_else(|| panic!("{}", node.path));
+            assert_eq!(line.params.iter().collect::<Vec<_>>(), addresses, "{}", node.path);
+            count += 1;
+        }
+    }
+    assert!(count > 500, "{count}");
+}

@@ -49,6 +49,19 @@ impl Message {
         Self { address: address.into(), args: vec![Arg::Value(value)] }
     }
 
+    pub fn with_all(address: impl Into<String>, values: impl IntoIterator<Item = Value>) -> Self {
+        Self { address: address.into(), args: values.into_iter().map(Arg::Value).collect() }
+    }
+
+    /// All arguments, when they are plain values.
+    pub fn values(&self) -> Option<Vec<Value>> {
+        let plain = |arg: &Arg| match arg {
+            Arg::Value(value) => Some(value.clone()),
+            Arg::Blob(_) => None,
+        };
+        self.args.iter().map(plain).collect()
+    }
+
     /// The first argument, when it is a plain value.
     pub fn value(&self) -> Option<&Value> {
         match self.args.first() {

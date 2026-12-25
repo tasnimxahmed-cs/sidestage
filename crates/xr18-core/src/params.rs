@@ -51,6 +51,14 @@ pub struct Param {
     pub tier: Tier,
 }
 
+/// Parameters that the mixer also tells and takes together: `/ch/01/mix` is on, fader, to main and pan.
+/// X AIR Edit only ever asks for whole lines. They are the lines of a scene file, in the same order.
+#[derive(Debug, Clone)]
+pub struct Line {
+    pub address: String,
+    pub params: Vec<String>,
+}
+
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ParamError {
     #[error("{0} is not a parameter this app can change")]
@@ -64,9 +72,20 @@ pub enum ParamError {
 pub struct Registry {
     ordered: Vec<Param>,
     index: HashMap<String, usize>,
+    lines: HashMap<String, Line>,
 }
 
 impl Registry {
+    /// The line with this address.
+    pub fn line(&self, address: &str) -> Option<&Line> {
+        self.lines.get(address)
+    }
+
+    /// The line that holds this parameter. None if it has no company there.
+    pub fn line_of(&self, address: &str) -> Option<&Line> {
+        self.lines.get(address.rsplit_once('/')?.0)
+    }
+
     pub fn get(&self, address: &str) -> Option<&Param> {
         self.index.get(address).map(|i| &self.ordered[*i])
     }
@@ -128,6 +147,12 @@ pub fn fit(address: &str, value: Value, read: impl Fn(&str) -> Option<Value>) ->
     })
 }
 
+/// Whether the mixer only knows this parameter as part of its line. Seen on an XR18 on 26 December 2026:
+/// it never answered for `/ch/01/insert/fxslot`, the name in the published list, on any of its 23 strips.
+pub fn only_in_line(address: &str) -> bool {
+    address.ends_with("/insert/fxslot")
+}
+
 pub fn registry() -> &'static Registry {
     static REGISTRY: OnceLock<Registry> = OnceLock::new();
     REGISTRY.get_or_init(build)
@@ -143,6 +168,51 @@ const GRAPHIC_BANDS: [&str; 31] = [
     "500", "630", "800", "1k", "1k25", "1k6", "2k", "2k5", "3k15", "4k", "5k", "6k3", "8k", "10k",
     "12k5", "16k", "20k",
 ];
+
+/// The order of the values on each kind of line. A line can lack some of them. Those not listed here
+/// are registered in their order below. `xair-files` tests this against the lines of a file.
+const ORDERS: [&[&str]; 14] = [
+    &["name", "color", "insrc", "rtnsrc"],
+    &["rtntrim", "rtnsw", "invert", "hpon", "hpf"],
+    &["on", "mode", "thr", "range", "attack", "hold", "release", "keysrc"],
+    &[
+        "on", "mode", "det", "env", "thr", "ratio", "knee", "mgain", "attack", "hold", "release",
+        "mix", "keysrc", "auto",
+    ],
+    &["on", "type", "f"],
+    &["on", "fxslot"],
+    &["on", "mode"],
+    &["type", "f", "g", "q"],
+    &["on", "fader", "lr", "pan"],
+    &["level", "grpon", "tap", "pan"],
+    &["dca", "mute"],
+    &["src", "pos"],
+    &["gain", "phantom"],
+    &["type", "insert"],
+];
+
+fn lines(params: &[Param]) -> HashMap<String, Line> {
+    let mut lines: HashMap<String, Line> = HashMap::new();
+    for param in params {
+        // The mixer's own state is no part of a scene, so nothing shows how its lines look.
+        let Some((base, _)) = param.address.rsplit_once('/') else { continue };
+        if !base.starts_with("/-") {
+            let empty = || Line { address: base.to_owned(), params: Vec::new() };
+            lines.entry(base.to_owned()).or_insert_with(empty).params.push(param.address.clone());
+        }
+    }
+    lines.retain(|_, line| line.params.len() > 1);
+    for (base, line) in &mut lines {
+        let leaf = |address: &str| address[base.len() + 1..].to_owned();
+        let place = |order: &[&str], address: &str| order.iter().position(|l| *l == leaf(address));
+        let order =
+            ORDERS.iter().find(|order| line.params.iter().all(|p| place(order, p).is_some()));
+        if let Some(order) = order {
+            line.params.sort_by_key(|address| place(order, address));
+        }
+    }
+    lines
+}
 
 const fn choice(max: i32) -> Kind {
     Kind::Int { min: 0, max }
@@ -377,7 +447,8 @@ fn build() -> Registry {
 
     all.sort_by_key(|p| p.tier);
     let index = all.iter().enumerate().map(|(i, p)| (p.address.clone(), i)).collect();
-    Registry { ordered: all, index }
+    let lines = lines(&all);
+    Registry { ordered: all, index, lines }
 }
 
 #[cfg(test)]

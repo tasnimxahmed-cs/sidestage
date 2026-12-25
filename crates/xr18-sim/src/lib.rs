@@ -12,7 +12,7 @@ use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior, interval};
 use xr18_core::meters;
 use xr18_core::osc::{Arg, Message, Value};
-use xr18_core::params::{Kind, registry};
+use xr18_core::params::{Kind, only_in_line, registry};
 use xr18_core::scale::fader_to_db;
 use xr18_effects::Position;
 
@@ -26,7 +26,13 @@ struct Shared {
     silent: AtomicBool,
     /// Ignore every n-th incoming packet. 0 ignores none.
     drop_every: AtomicU32,
+    received: AtomicU32,
     refused: Mutex<HashSet<String>>,
+    /// How long an answer takes, in milliseconds, and up to how much longer.
+    delay: AtomicU32,
+    jitter: AtomicU32,
+    /// Lines such as `/ch/01/mix` get no answer.
+    no_lines: AtomicBool,
 }
 
 impl Shared {
@@ -56,15 +62,19 @@ impl Sim {
             params: Mutex::new(opening_state()),
             silent: AtomicBool::new(false),
             drop_every: AtomicU32::new(0),
+            received: AtomicU32::new(0),
             refused: Mutex::new(HashSet::new()),
+            delay: AtomicU32::new(0),
+            jitter: AtomicU32::new(0),
+            no_lines: AtomicBool::new(false),
         });
         let desk = Desk {
-            socket,
+            socket: Arc::new(socket),
             shared: Arc::clone(&shared),
             remotes: HashMap::new(),
             meter_clients: HashMap::new(),
             snapshots: HashMap::new(),
-            received: 0,
+            sent: AtomicU32::new(0),
             frame: 0,
         };
         Ok(Self { shared, port, task: tokio::spawn(desk.run()) })
@@ -88,6 +98,22 @@ impl Sim {
     pub fn set_drop_every(&self, n: u32) {
         self.shared.drop_every.store(n, Ordering::Relaxed);
     }
+
+    /// Answers this many milliseconds later, or up to `jitter` more, like a poor Wi-Fi.
+    pub fn set_delay(&self, delay: u32, jitter: u32) {
+        self.shared.delay.store(delay, Ordering::Relaxed);
+        self.shared.jitter.store(jitter, Ordering::Relaxed);
+    }
+
+    /// How many packets came in so far, lost ones included.
+    pub fn received(&self) -> u32 {
+        self.shared.received.load(Ordering::Relaxed)
+    }
+
+    /// Answers for single parameters only.
+    pub fn set_no_lines(&self) {
+        self.shared.no_lines.store(true, Ordering::Relaxed);
+    }
 }
 
 impl Sim {
@@ -99,12 +125,12 @@ impl Sim {
 }
 
 struct Desk {
-    socket: UdpSocket,
+    socket: Arc<UdpSocket>,
     shared: Arc<Shared>,
     remotes: HashMap<SocketAddr, Instant>,
     meter_clients: HashMap<(SocketAddr, u8), Instant>,
     snapshots: HashMap<i32, Params>,
-    received: u32,
+    sent: AtomicU32,
     frame: u32,
 }
 
@@ -117,9 +143,9 @@ impl Desk {
             tokio::select! {
                 received = self.socket.recv_from(&mut buffer) => {
                     let Ok((len, from)) = received else { continue };
-                    self.received = self.received.wrapping_add(1);
+                    let received = self.shared.received.fetch_add(1, Ordering::Relaxed) + 1;
                     let n = self.shared.drop_every.load(Ordering::Relaxed);
-                    if n > 0 && self.received.is_multiple_of(n) {
+                    if n > 0 && received.is_multiple_of(n) {
                         continue;
                     }
                     if let Ok(message) = Message::decode(&buffer[..len]) {
@@ -132,9 +158,23 @@ impl Desk {
     }
 
     async fn send(&self, message: &Message, to: SocketAddr) {
-        if !self.shared.silent.load(Ordering::Relaxed) {
-            let _ = self.socket.send_to(&message.encode(), to).await;
+        if self.shared.silent.load(Ordering::Relaxed) {
+            return;
         }
+        let (packet, socket) = (message.encode(), Arc::clone(&self.socket));
+        let delay = self.shared.delay.load(Ordering::Relaxed);
+        if delay == 0 {
+            let _ = socket.send_to(&packet, to).await;
+            return;
+        }
+        let jitter = self.shared.jitter.load(Ordering::Relaxed);
+        // Uneven, but the same in every run.
+        let extra = self.sent.fetch_add(1, Ordering::Relaxed).wrapping_mul(2_654_435_761) >> 8;
+        let wait = Duration::from_millis(u64::from(delay + extra % (jitter + 1)));
+        tokio::spawn(async move {
+            tokio::time::sleep(wait).await;
+            let _ = socket.send_to(&packet, to).await;
+        });
     }
 
     async fn on_message(&mut self, message: Message, from: SocketAddr) {
@@ -160,8 +200,22 @@ impl Desk {
                     self.meter_clients.insert((from, id), Instant::now());
                 }
             }
-            _ => self.on_param(message, from).await,
+            address => match registry().line(address) {
+                Some(_) if self.shared.no_lines.load(Ordering::Relaxed) => {}
+                Some(line) => self.on_line(&line.params, message, from).await,
+                None if only_in_line(address) => {}
+                None => self.on_param(message, from).await,
+            },
         }
+    }
+
+    /// All values of a line at once: tells them, or takes them and repeats them.
+    async fn on_line(&mut self, params: &[String], message: Message, from: SocketAddr) {
+        for (address, value) in params.iter().zip(message.values().unwrap_or_default()) {
+            self.on_param(Message::with(address.clone(), value), from).await;
+        }
+        let values: Vec<Value> = params.iter().filter_map(|address| self.get(address)).collect();
+        self.send(&Message::with_all(message.address, values), from).await;
     }
 
     async fn on_param(&mut self, message: Message, from: SocketAddr) {

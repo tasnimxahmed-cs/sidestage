@@ -2,7 +2,8 @@
 //!
 //! UDP gives no guarantee that anything arrives, so this layer provides it:
 //!
-//! - **Reads** are retried until answered, a few at a time so Wi-Fi is not flooded.
+//! - **Reads** are retried until answered, a few at a time so Wi-Fi is not flooded. They ask for
+//!   whole lines, as X AIR Edit does: about 550 questions instead of 2,900.
 //! - **Writes** are confirmed. Once a control stops moving, its value is read back;
 //!   if the mixer still holds the old value the write was lost and is sent again.
 //! - **Files** are sent in stages. A stage starts once the one before it is confirmed.
@@ -25,7 +26,10 @@ use tokio::time::{Instant, MissedTickBehavior, interval, timeout};
 use crate::discovery::MixerInfo;
 use crate::meters;
 use crate::osc::{Arg, Message, Value};
-use crate::params::{Kind, ParamError, Registry, effect_setting, fit, registry};
+use crate::pace::{Health, Monitor, Pace};
+use crate::params::{
+    Kind, ParamError, Registry, Tier, effect_setting, fit, only_in_line, registry,
+};
 
 const TICK: Duration = Duration::from_millis(10);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
@@ -35,23 +39,26 @@ const PROBE_AFTER: Duration = Duration::from_millis(800);
 const LOST_AFTER: Duration = Duration::from_millis(2_500);
 
 const READS_PER_TICK: usize = 8;
-const READS_IN_FLIGHT: usize = 32;
-const READ_TIMEOUT: Duration = Duration::from_millis(250);
 const READ_ATTEMPTS: u8 = 8;
+/// If no line at all was answered after this many, this mixer does not know lines.
+const FIRST_LINE_ATTEMPTS: u8 = 2;
 
 /// How long a control must rest before its value is read back.
 const SETTLE: Duration = Duration::from_millis(200);
-const CONFIRM_TIMEOUT: Duration = Duration::from_millis(250);
 const WRITE_ATTEMPTS: u8 = 4;
 /// Values from a file are not being dragged, so they are read back sooner. They are
 /// also tried more often: among hundreds, one unlucky value is likely.
-const BATCH_SETTLE: Duration = Duration::from_millis(30);
+const BATCH_SETTLE: Duration = Duration::from_millis(10);
 const BATCH_ATTEMPTS: u8 = 8;
-const BATCH_IN_FLIGHT: usize = 32;
+const BATCH_IN_FLIGHT: usize = 64;
 /// The mixer rounds to its own steps. The finest are about 0.001 apart.
 const SAME_POSITION: f32 = 0.002;
 /// Recalling a snapshot takes the mixer a moment.
 const RECALL_PAUSE: Duration = Duration::from_millis(400);
+const HEALTH_EVERY: Duration = Duration::from_secs(1);
+/// Levels are only worth showing at once. If this much is waiting for the interface, they are skipped.
+const EVENTS_WAITING: usize = 8;
+const EVENTS: usize = 256;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -84,6 +91,9 @@ pub enum Event {
     Sending {
         done: usize,
         total: usize,
+    },
+    Health {
+        health: Health,
     },
 }
 
@@ -172,7 +182,7 @@ impl Session {
             greet(&socket, SocketAddr::from((ip, port))).await.ok_or(SessionError::NoAnswer(ip))?;
 
         let (command_tx, command_rx) = mpsc::channel(1_024);
-        let (event_tx, event_rx) = mpsc::channel(256);
+        let (event_tx, event_rx) = mpsc::channel(EVENTS);
         let (link_tx, link_rx) = watch::channel(Link::Online);
         let sending = Arc::new(AtomicBool::new(false));
         let worker = Worker::new(socket, event_tx, link_tx, Arc::clone(&sending));
@@ -281,6 +291,14 @@ fn loaded_effect(address: &str) -> Option<&str> {
     address.strip_suffix("/type").filter(|slot| slot.starts_with("/fx/"))
 }
 
+/// Whether the mixer answers for whole lines.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lines {
+    NotKnown,
+    Yes,
+    No,
+}
+
 struct Read {
     sent: Instant,
     attempts: u8,
@@ -296,6 +314,9 @@ struct Write {
     attempts: u8,
     /// Read-backs sent without an answer.
     unanswered: u8,
+    /// A value that is neither the old nor the new one. It counts if it is there twice: on a slow
+    /// network, the first can be an answer from the middle of a move.
+    doubt: Option<Value>,
     /// Part of a file, not a control being moved.
     from_file: bool,
 }
@@ -310,6 +331,7 @@ impl Write {
             confirm_sent: None,
             attempts: 0,
             unanswered: 0,
+            doubt: None,
             from_file,
         }
     }
@@ -345,6 +367,8 @@ struct Batch {
     /// How many had failed when the current stage began.
     failed_before: usize,
     reported: Option<usize>,
+    /// What to read again afterwards.
+    touched: HashSet<String>,
     reply: oneshot::Sender<SendReport>,
 }
 
@@ -358,6 +382,7 @@ impl Batch {
             failed: Vec::new(),
             failed_before: 0,
             reported: None,
+            touched: HashSet::new(),
             reply,
         }
     }
@@ -385,8 +410,17 @@ struct Worker {
     changed: HashSet<String>,
     link_changed: bool,
 
+    /// Lines and single parameters to ask for.
     queue: VecDeque<String>,
     reads: HashMap<String, Read>,
+    lines: Lines,
+    /// Lines that this mixer does not answer as expected. Their parameters are asked for one by one.
+    odd_lines: HashSet<String>,
+    pace: Pace,
+    monitor: Monitor,
+    last_health: Instant,
+    reading_since: Option<Instant>,
+    reading_took: Option<Duration>,
     sync_total: usize,
     sync_reported: Option<usize>,
 
@@ -418,6 +452,13 @@ impl Worker {
             link_changed: true,
             queue: VecDeque::new(),
             reads: HashMap::new(),
+            lines: Lines::NotKnown,
+            odd_lines: HashSet::new(),
+            pace: Pace::default(),
+            monitor: Monitor::default(),
+            last_health: now,
+            reading_since: None,
+            reading_took: None,
             sync_total: 0,
             sync_reported: None,
             writes: HashMap::new(),
@@ -489,20 +530,72 @@ impl Worker {
     }
 
     fn read_everything(&mut self) {
+        self.read_from_start(|_| true);
+    }
+
+    /// All but the names of the snapshots, which loading one does not change.
+    fn read_mix(&mut self) {
+        self.read_from_start(|tier| tier != Tier::Library);
+    }
+
+    fn read_from_start(&mut self, wanted: impl Fn(Tier) -> bool) {
         self.reads.clear();
-        self.queue = self
-            .registry
-            .iter()
-            .filter(|p| !matches!(p.kind, Kind::Trigger { .. }))
-            .map(|p| p.address.clone())
-            .collect();
+        self.queue.clear();
+        let registry = self.registry;
+        let params = registry.iter().filter(|p| !matches!(p.kind, Kind::Trigger { .. }));
+        let addresses = params.filter(|p| wanted(p.tier)).map(|p| p.address.as_str());
+        self.ask_later(addresses);
         self.sync_total = self.queue.len();
         self.sync_reported = None;
+        self.reading_since = Some(Instant::now());
+    }
+
+    /// What to ask to learn this parameter: its whole line, if the mixer tells it.
+    fn question<'a>(&self, address: &'a str) -> &'a str {
+        match self.registry.line_of(address) {
+            Some(line) if self.lines != Lines::No && !self.odd_lines.contains(&line.address) => {
+                // The same text, borrowed from the address.
+                &address[..line.address.len()]
+            }
+            _ => address,
+        }
+    }
+
+    /// Asks for each of these once, however many of them share a line.
+    fn ask_later<'a>(&mut self, addresses: impl Iterator<Item = &'a str>) {
+        let mut waiting: HashSet<String> =
+            self.queue.iter().chain(self.reads.keys()).cloned().collect();
+        for address in addresses {
+            let question = self.question(address);
+            if waiting.insert(question.to_owned()) {
+                self.queue.push_back(question.to_owned());
+            }
+        }
+        // More to read than was counted, unless this happened in the middle of a sync.
+        self.sync_total = self.sync_total.max(self.queue.len() + self.reads.len());
+    }
+
+    /// The parameters of a line that are worth asking for one by one: an effect only has as many settings
+    /// as its type.
+    fn ask_singly(&mut self, line: &str, from: usize) {
+        let Some(line) = self.registry.line(line) else { return };
+        self.odd_lines.insert(line.address.clone());
+        let exists = |address: &str| {
+            let Some((slot, place)) = effect_setting(address) else { return true };
+            let Some(Value::Int(kind)) = self.known.get(&format!("{slot}/type")) else {
+                return true;
+            };
+            xr18_effects::effect(*kind).is_none_or(|effect| place < effect.len())
+        };
+        let left: Vec<&str> =
+            line.params.iter().skip(from).map(String::as_str).filter(|a| exists(a)).collect();
+        self.ask_later(left.into_iter());
     }
 
     fn on_packet(&mut self, packet: &[u8]) {
         let Ok(message) = Message::decode(packet) else { return };
-        self.last_heard = Instant::now();
+        let now = Instant::now();
+        self.last_heard = now;
         if !self.is_online() {
             self.link.send_replace(Link::Online);
             self.link_changed = true;
@@ -517,9 +610,30 @@ impl Worker {
             if let (Ok(id), Some(Arg::Blob(blob))) = (id.parse(), message.args.first())
                 && let Some(values) = meters::decode(blob)
             {
-                // Meters are disposable: if the interface is behind, skip a frame.
-                let _ = self.events.try_send(Event::Meters { id, values });
+                if id == meters::LEVELS {
+                    self.monitor.levels_came(now);
+                }
+                // Meters are disposable: if the interface is behind, skip a frame, or it would show
+                // the past.
+                if self.events.capacity() + EVENTS_WAITING >= EVENTS {
+                    let _ = self.events.try_send(Event::Meters { id, values });
+                }
             }
+            return;
+        }
+        if message.address == "/xinfo" {
+            self.monitor.answered(now);
+            return;
+        }
+        if message.args.is_empty() {
+            return;
+        }
+        let asked = self.reads.remove(&message.address);
+        if let Some(Read { sent, attempts: 1 }) = asked {
+            self.pace.answered(now - sent);
+        }
+        if let Some(line) = self.registry.line(&message.address) {
+            self.on_line(&line.address, &line.params, message, asked.is_some());
             return;
         }
         let Some(value) = message.value().cloned() else { return };
@@ -529,8 +643,32 @@ impl Worker {
         }
     }
 
+    fn on_line(&mut self, line: &str, params: &[String], message: Message, asked: bool) {
+        let values = message.values().unwrap_or_default();
+        let count = values.len();
+        let checked: Vec<_> = params
+            .iter()
+            .zip(values)
+            .map(|(address, value)| (address, self.registry.check(address, value)))
+            .collect();
+        // Another firmware may have other lines. A value in the wrong place would be worse than a slow start.
+        let strange = |v: &Result<Value, ParamError>| matches!(v, Err(ParamError::WrongType(_)));
+        if count == 0 || count > params.len() || checked.iter().any(|(_, value)| strange(value)) {
+            self.ask_singly(line, 0);
+            return;
+        }
+        self.lines = Lines::Yes;
+        for (address, value) in checked {
+            if let Ok(value) = value {
+                self.on_value(address.clone(), value);
+            }
+        }
+        if asked && count < params.len() {
+            self.ask_singly(line, count);
+        }
+    }
+
     fn on_value(&mut self, address: String, value: Value) {
-        self.reads.remove(&address);
         let mut settled = false;
         if let Some(write) = self.writes.get_mut(&address) {
             // Echoes of our own earlier values would make a moving fader jitter.
@@ -544,6 +682,12 @@ impl Worker {
                 return;
             }
             let arrived = write.arrived(&value);
+            if !arrived && !write.from_file && write.doubt.as_ref() != Some(&value) {
+                write.doubt = Some(value);
+                write.confirm_sent = None;
+                write.unanswered = 0;
+                return;
+            }
             self.writes.remove(&address);
             self.settle_in_batch(&address, arrived);
             settled = true;
@@ -574,13 +718,16 @@ impl Worker {
 
     fn read_effect(&mut self, slot: &str) {
         self.forget_effect(slot);
-        let of_slot = |address: &str| effect_setting(address).is_some_and(|(s, _)| s == slot);
+        let line = format!("{slot}/par");
+        // Also what was asked already: the answer may still be about the old effect.
+        let of_slot = |a: &str| a == line || effect_setting(a).is_some_and(|(s, _)| s == slot);
         self.queue.retain(|address| !of_slot(address));
         self.reads.retain(|address, _| !of_slot(address));
-        let settings = self.registry.iter().map(|p| &p.address).filter(|a| of_slot(a));
-        self.queue.extend(settings.cloned());
-        // More to read than was counted, unless this happened in the middle of a sync.
-        self.sync_total = self.sync_total.max(self.queue.len() + self.reads.len());
+        if self.lines == Lines::No || self.odd_lines.contains(&line) {
+            self.ask_singly(&line, 0);
+        } else {
+            self.ask_later([format!("{line}/01")].iter().map(String::as_str));
+        }
     }
 
     fn on_set(&mut self, address: String, value: Value) {
@@ -652,6 +799,7 @@ impl Worker {
             // It is reported once the mixer confirms it.
             let before = self.known.get(&address).cloned();
             batch.waiting.insert(address.clone());
+            batch.touched.insert(address.clone());
             self.writes.insert(address, Write::new(before, value, now, true));
         }
     }
@@ -673,13 +821,20 @@ impl Worker {
         // Nothing of an ended batch may be sent again.
         self.writes.retain(|_, write| !write.from_file);
         self.sending.store(false, Ordering::Release);
-        let Batch { confirmed, total, failed, reply, .. } = batch;
+        let Batch { confirmed, total, failed, reply, touched, .. } = batch;
         let done = confirmed + failed.len();
         let _ = self.events.try_send(Event::Sending { done, total });
         // Nobody is listening if the sender went away.
         drop(reply.send(SendReport { end, confirmed, total, failed }));
-        if end != SendEnd::Lost {
-            self.read_everything();
+        if end == SendEnd::Lost {
+            return;
+        }
+        // Links change the other channel of a pair as well.
+        if touched.iter().any(|address| address.starts_with("/config/") && address.contains("link"))
+        {
+            self.read_mix();
+        } else {
+            self.ask_later(touched.iter().map(String::as_str));
         }
     }
 
@@ -692,7 +847,7 @@ impl Worker {
             }
             if self.resync_at.is_some_and(|t| now >= t) {
                 self.resync_at = None;
-                self.read_everything();
+                self.read_mix();
             }
             let mut budget = read_budget(now - self.last_pump);
             self.last_pump = now;
@@ -704,8 +859,23 @@ impl Worker {
             self.flush_writes(now);
             self.confirm_writes(now);
             self.pump_reads(now, budget);
+            if self.monitor.due(now) {
+                self.transmit(&Message::query("/xinfo"));
+            }
+            if self.queue.is_empty()
+                && self.reads.is_empty()
+                && let Some(since) = self.reading_since.take()
+            {
+                self.reading_took = Some(now - since);
+            }
         }
         self.report();
+        if now - self.last_health >= HEALTH_EVERY && self.is_online() {
+            self.last_health = now;
+            if let Some(health) = self.monitor.health(now, self.reading_took) {
+                let _ = self.events.try_send(Event::Health { health });
+            }
+        }
     }
 
     fn watch_link(&mut self, now: Instant) {
@@ -741,15 +911,34 @@ impl Worker {
             write.dirty = false;
             write.last_sent = now;
             write.attempts += 1;
-            outgoing.push(Message::with(address.clone(), write.wanted.clone()));
+            outgoing.push((address.clone(), write.wanted.clone()));
         }
+        let outgoing: Vec<Message> = outgoing
+            .into_iter()
+            .filter_map(|(address, value)| self.write(address, value))
+            .collect();
         for message in &outgoing {
             self.transmit(message);
         }
     }
 
+    /// How to tell the mixer this value. In a line, the others keep what they are to be. `None` if that
+    /// is not known yet: it is tried again, like a packet that was lost.
+    fn write(&self, address: String, value: Value) -> Option<Message> {
+        if !only_in_line(&address) {
+            return Some(Message::with(address, value));
+        }
+        let line = self.registry.line_of(&address)?;
+        let present = |a: &String| match self.writes.get(a) {
+            Some(write) => Some(write.wanted.clone()),
+            None => self.known.get(a).cloned(),
+        };
+        let values: Option<Vec<Value>> = line.params.iter().map(present).collect();
+        Some(Message::with_all(line.address.clone(), values?))
+    }
+
     fn confirm_writes(&mut self, now: Instant) {
-        let mut ask = Vec::new();
+        let mut ask = HashSet::new();
         // When the mixer answers nothing at all, it is the link that failed, not
         // these values. The dropout timer deals with that.
         let silent = now - self.last_heard >= PROBE_AFTER;
@@ -769,16 +958,18 @@ impl Worker {
                     let settle = if write.from_file { BATCH_SETTLE } else { SETTLE };
                     now - write.last_sent >= settle
                 }
-                Some(sent) => now - sent >= CONFIRM_TIMEOUT,
+                Some(sent) => now - sent >= self.pace.timeout(write.unanswered),
             };
             if due {
                 write.confirm_sent = Some(now);
                 write.unanswered = write.unanswered.saturating_add(1);
-                ask.push(Message::query(address.clone()));
+                ask.insert(address.clone());
             }
         }
-        for message in &ask {
-            self.transmit(message);
+        // One question can confirm several values of a line.
+        let questions: HashSet<&str> = ask.iter().map(|address| self.question(address)).collect();
+        for question in questions {
+            self.transmit(&Message::query(question));
         }
     }
 
@@ -786,23 +977,33 @@ impl Worker {
         let overdue: Vec<String> = self
             .reads
             .iter()
-            .filter(|(_, r)| now - r.sent >= READ_TIMEOUT)
+            .filter(|(_, r)| now - r.sent >= self.pace.timeout(r.attempts))
             .map(|(a, _)| a.clone())
             .take(budget)
             .collect();
         budget -= overdue.len();
         for address in overdue {
+            self.pace.missed(now);
+            let is_line = self.registry.line(&address).is_some();
             let Some(read) = self.reads.get_mut(&address) else { continue };
+            if is_line && self.lines == Lines::NotKnown && read.attempts >= FIRST_LINE_ATTEMPTS {
+                self.lines = Lines::No;
+                self.read_everything();
+                return;
+            }
             if read.attempts >= READ_ATTEMPTS {
                 // This firmware does not know the parameter. Move on.
                 self.reads.remove(&address);
+                if is_line {
+                    self.ask_singly(&address, 0);
+                }
                 continue;
             }
             read.attempts += 1;
             read.sent = now;
             self.transmit(&Message::query(address));
         }
-        while budget > 0 && self.reads.len() < READS_IN_FLIGHT {
+        while budget > 0 && self.reads.len() < self.pace.window() {
             let Some(address) = self.queue.pop_front() else { break };
             self.transmit(&Message::query(address.clone()));
             self.reads.insert(address, Read { sent: now, attempts: 1 });

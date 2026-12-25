@@ -438,3 +438,82 @@ async fn one_bad_value_means_nothing_is_sent() {
     let report = client.session.send_stages(vec![]).await.unwrap();
     assert_eq!((report.end, report.total), (SendEnd::Finished, 0));
 }
+
+/// As the real one: `/ch/01/insert/fxslot` gets no answer, the line `/ch/01/insert` does.
+#[tokio::test]
+async fn an_insert_effect_is_told_and_taken_as_a_line() {
+    let sim = sim().await;
+    let mut client = Client::to(&sim).await;
+    client.synced().await;
+    assert_eq!(client.seen["/ch/01/insert/fxslot"], Value::Int(1));
+    // The switch beside it keeps its value, also if both change together.
+    client.session.set("/ch/01/insert/fxslot", Value::Int(3)).unwrap();
+    client.session.set("/ch/05/insert/on", Value::Int(1)).unwrap();
+    client.session.set("/ch/05/insert/fxslot", Value::Int(4)).unwrap();
+    client.idle(Duration::from_millis(600)).await;
+    for (address, value) in [
+        ("/ch/01/insert/on", 1),
+        ("/ch/01/insert/fxslot", 3),
+        ("/ch/05/insert/on", 1),
+        ("/ch/05/insert/fxslot", 4),
+    ] {
+        assert_eq!(sim.get(address), Some(Value::Int(value)), "{address}");
+    }
+    let session = detached(client);
+    let off = [("/ch/05/insert/on", Value::Int(0)), ("/ch/05/insert/fxslot", Value::Int(0))];
+    let report = session.send_stages(vec![stage(false, &off)]).await.unwrap();
+    assert_eq!((report.confirmed, report.failed.len()), (2, 0));
+    assert_eq!(sim.get("/ch/05/insert/fxslot"), Some(Value::Int(0)));
+}
+
+#[tokio::test]
+async fn a_mixer_that_knows_no_lines_is_read_one_by_one() {
+    let sim = sim().await;
+    sim.set_no_lines();
+    let session = detached(Client::to(&sim).await);
+    let read = async {
+        while !session.state().await.unwrap().complete {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    timeout(Duration::from_secs(20), read).await.unwrap();
+    let values = session.state().await.unwrap().values;
+    let params = xr18_core::params::registry().iter();
+    // Only the line tells these.
+    for param in params.filter(|p| !p.address.ends_with("/insert/fxslot")) {
+        let address = &param.address;
+        assert_eq!(values.get(address), sim.get(address).as_ref(), "{address}");
+    }
+}
+
+/// The names of snapshots are not read again, so a poor network is not asked for more than it has to be.
+#[tokio::test]
+async fn after_a_file_only_what_it_touched_is_read_again() {
+    let sim = sim().await;
+    let mut client = Client::to(&sim).await;
+    client.synced().await;
+    let before = sim.received();
+    let session = detached(client);
+    session.send_stages(vec![stage(false, &[(GAIN, Value::Float(0.4))])]).await.unwrap();
+    while !session.state().await.unwrap().complete {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert!(sim.received() - before < 20, "{}", sim.received() - before);
+}
+
+#[tokio::test]
+async fn the_quality_of_the_connection_is_reported() {
+    let sim = sim().await;
+    sim.set_delay(40, 0);
+    let mut client = Client::to(&sim).await;
+    let mut usual = None;
+    client
+        .until("health", |e| {
+            if let Event::Health { health } = e {
+                usual = health.usual;
+            }
+            usual.is_some()
+        })
+        .await;
+    assert!(usual.is_some_and(|ms| (40..90).contains(&ms)), "{usual:?}");
+}

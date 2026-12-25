@@ -9,6 +9,7 @@
 pub mod discovery;
 pub mod meters;
 pub mod osc;
+pub mod pace;
 pub mod params;
 pub mod scale;
 pub mod session;
