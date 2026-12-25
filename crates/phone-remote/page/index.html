@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1c2130" />
+    <meta name="format-detection" content="telephone=no" />
+    <title>Sidestage Remote</title>
+    <link rel="stylesheet" href="/tokens.css" />
+    <link rel="stylesheet" href="/remote.css" />
+    <script type="module" src="/remote.js"></script>
+  </head>
+  <body>
+    <main id="remote" hidden>
+      <p id="status" role="status"><span class="light"></span><span id="status-text">Looking for the Laptop…</span></p>
+      <section id="now" aria-live="polite">
+        <span id="now-label">Now</span>
+        <strong id="now-name">–</strong>
+        <p id="problem" role="alert"></p>
+      </section>
+      <button id="previous" type="button" disabled><span>Previous</span><strong>–</strong></button>
+      <button id="next" type="button" disabled><span>Next</span><strong>–</strong></button>
+    </main>
+    <form id="ask" hidden>
+      <h1>Sidestage Remote</h1>
+      <p id="ask-why">Type the code from the laptop’s screen, or scan the picture there.</p>
+      <label>Code<input id="code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" /></label>
+      <button type="submit">Connect</button>
+    </form>
+  </body>
+</html>
