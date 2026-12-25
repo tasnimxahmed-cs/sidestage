@@ -12,10 +12,12 @@ import {
   type Control,
   type Effect,
 } from "../lib/effects";
+import { hasDelayPanel, hasOctavePanel, hasReverbPanel } from "../lib/effect-pictures";
 import { mixer, useDesk, useKnown, useNumber, useText } from "../lib/store";
 import { nameOf, type Strip } from "../lib/strips";
 import { Meter, useEditable } from "../ui/controls";
 import { EffectChooser, GraphicEq, Settings, SidePicker } from "../ui/effect";
+import { DelayPanel, OctavePanel, ReverbPanel } from "../ui/effect-panels";
 import { StripView } from "../ui/strip";
 
 const useName = (strip: Strip | undefined) => useText(strip ? nameOf(strip) : "") || strip?.fallback;
@@ -117,6 +119,9 @@ function EffectSettings({ slot, effect }: { slot: number; effect: Effect }) {
       <GraphicEq key={side} title={title(side)} controls={controls.filter((control) => control.side === side)} />
     ));
   }
+  if (hasReverbPanel(effect)) return <ReverbPanel controls={controls} />;
+  if (hasDelayPanel(effect)) return <DelayPanel controls={controls} slot={slot} />;
+  if (hasOctavePanel(effect)) return <OctavePanel controls={controls} title={title} />;
   const sides = (["A", "B"] as const)
     .map((side) => ({ side, own: controls.filter((control) => control.side === side) }))
     .filter(({ own }) => own.length > 0);

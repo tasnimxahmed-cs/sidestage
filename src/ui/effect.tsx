@@ -83,7 +83,7 @@ const isTime = ({ label, number }: Control) => label === "Time" && number?.max =
 const TAP_PAUSE_MS = 3000;
 
 /** Sets a delay's time from the beat it is tapped in. */
-function Tap({ control, slot }: { control: Control; slot: number }) {
+export function Tap({ control, slot }: { control: Control; slot: number }) {
   const desk = useDesk();
   const editable = useEditable(control.address);
   const taps = useRef<number[]>([]);

@@ -132,7 +132,7 @@ export function Fader({ address, label }: { address: string; label: string }) {
 }
 
 /** A value that can be typed after clicking it. */
-function Typed({ className, address, label, text, start = text, parse }: {
+export function Typed({ className, address, label, text, start = text, parse }: {
   className: string;
   address: string;
   label: string;
