@@ -174,7 +174,7 @@ const DB = /\/(gain|fader|level|thr|range|mgain|g|rtntrim|weight|sourcetrim|dima
 const HZ = /\/(hpf|f)$/;
 const MS = /\/(attack|hold|release)$/;
 const EQ_CODES = ["LCut", "LShv", "PEQ", "VEQ", "HShv", "HCut"];
-const GATE_CODES = ["GATE", "EXP2", "EXP3", "EXP4", "DUCK"];
+const GATE_CODES = ["EXP2", "EXP3", "EXP4", "GATE", "DUCK"];
 
 /** Makes a value from a file readable: `1k97` becomes `1.97 kHz`. */
 export function readable(address: string, text: string, effectIn = nothing): string {

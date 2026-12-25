@@ -308,7 +308,7 @@ fn damaged_files_never_panic() {
 fn another_type_of_effect_starts_with_its_own_settings() {
     let mut scene = scene();
     let before = scene.to_bytes();
-    scene.set("/fx/4/type", &Value::Int(4)).unwrap();
+    scene.set("/fx/4/type", &Value::Int(5)).unwrap();
     let text = String::from_utf8(scene.to_bytes()).unwrap();
     let line = |text: &str, path: &str| {
         text.lines().find(|line| line.starts_with(path)).unwrap().to_owned()
@@ -343,4 +343,31 @@ fn every_type_of_effect_survives_a_file() {
         assert!(read.unread_effects().is_empty());
         assert_eq!(read.values(), scene.values(), "{}", effects::TYPES[kind as usize]);
     }
+}
+
+/// Learned by letting X AIR Edit 1.8.1 read a pretend mixer and save what it saw.
+#[test]
+fn places_and_words_match_x_air_edit() {
+    let mut scene = scene();
+    let line = |scene: &Document, path: &str| {
+        let text = String::from_utf8(scene.to_bytes()).unwrap();
+        text.lines().find(|line| line.starts_with(path)).unwrap().to_owned()
+    };
+    for (place, word) in ["EXP2", "EXP3", "EXP4", "GATE", "DUCK"].iter().enumerate() {
+        scene.set("/ch/01/gate/mode", &Value::Int(place as i32)).unwrap();
+        assert_eq!(line(&scene, "/ch/01/gate ").split(' ').nth(2), Some(*word));
+    }
+    // A subgroup is a bus. For an FX send the word is read, but never written.
+    scene.set("/ch/01/mix/06/tap", &Value::Int(5)).unwrap();
+    assert!(line(&scene, "/ch/01/mix/06 ").contains(" GRP"));
+    assert!(scene.set("/ch/01/mix/07/tap", &Value::Int(5)).is_err());
+    let fx = line(&scene, "/ch/01/mix/07 ");
+    let text = String::from_utf8(scene.to_bytes()).unwrap();
+    let grouped = text.replace(&fx, &fx.replace(" POST", " GRP"));
+    assert_ne!(text, grouped);
+    let read = Document::parse(grouped.as_bytes()).unwrap();
+    assert_eq!(read.get("/ch/01/mix/07/tap"), Some(Value::Int(4)));
+    // Solo trim goes up to +18 dB.
+    scene.set("/config/solo/sourcetrim", &Value::Float(1.0)).unwrap();
+    assert!(line(&scene, "/config/solo ").contains(" 18.0 "), "{}", line(&scene, "/config/solo "));
 }

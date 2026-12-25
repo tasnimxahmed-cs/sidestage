@@ -144,6 +144,8 @@ export const sendLevel = (strip: Strip, send: string) => `${strip.base}/mix/${se
 /** Where a send takes its sound from, in the mixer's own order. */
 export const sendTap = (strip: Strip, send: string) => `${strip.base}/mix/${send}/tap`;
 export const SEND_TAPS = ["Input", "Pre EQ", "Post EQ", "Pre Fader", "Post Fader", "Subgroup"];
+/** A subgroup is a bus, so an FX send cannot feed one. */
+export const FX_SEND_TAPS = SEND_TAPS.slice(0, 5);
 /** Which DCAs or mute groups a strip is in: one bit each, the lowest for group 1. */
 export const groupBits = (strip: Strip, kind: "dca" | "mute") => `${strip.base}/grp/${kind}`;
 export const hasGroups = (strip: Strip) => strip.kind !== "main" && strip.kind !== "dca";

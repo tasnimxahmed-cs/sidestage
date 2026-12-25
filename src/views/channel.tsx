@@ -4,6 +4,7 @@ import { canInsert, insertSlot, slotOfReturn, useEffectIn } from "../lib/effects
 import { listens } from "../lib/routing";
 import { useHasSound, useKnown, useNumber } from "../lib/store";
 import {
+  FX_SEND_TAPS,
   SEND_TAPS,
   buses,
   canSend,
@@ -145,7 +146,7 @@ function CompressorCard({ strip }: { strip: Strip }) {
 }
 
 /** Whether a send follows the fader, the EQ, or neither. */
-function TapChoice({ address, label }: { address: string; label: string }) {
+function TapChoice({ address, label, options }: { address: string; label: string; options: string[] }) {
   if (!useKnown(address)) return null;
   return (
     <Menu
@@ -153,7 +154,7 @@ function TapChoice({ address, label }: { address: string; label: string }) {
       address={address}
       label={`${label} takes its sound from`}
       title="Where this send takes its sound from"
-      options={SEND_TAPS}
+      options={options}
     />
   );
 }
@@ -162,7 +163,7 @@ function SendRow({ strip, target, send }: { strip: Strip; target: Strip; send: s
   const name = useStripName(target);
   return (
     <ParamSlider address={sendLevel(strip, send)} label={name} scale={scales.level} neutral={dbToFader(0)}>
-      <TapChoice address={sendTap(strip, send)} label={name} />
+      <TapChoice address={sendTap(strip, send)} label={name} options={SEND_TAPS} />
     </ParamSlider>
   );
 }
@@ -175,7 +176,7 @@ function FxSendRow({ strip, slot, send }: { strip: Strip; slot: number; send: st
   if (insert) return <p className="card-note">FX {slot} ({effect?.name}) is an insert.</p>;
   return (
     <ParamSlider address={sendLevel(strip, send)} label={name} scale={scales.level} neutral={dbToFader(0)}>
-      <TapChoice address={sendTap(strip, send)} label={name} />
+      <TapChoice address={sendTap(strip, send)} label={name} options={FX_SEND_TAPS} />
     </ParamSlider>
   );
 }

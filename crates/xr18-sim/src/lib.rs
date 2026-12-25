@@ -465,6 +465,7 @@ pub fn opening_state() -> Params {
         {
             put(format!("{ch}/gate/{leaf}"), float(value));
         }
+        put(format!("{ch}/gate/mode"), int(3));
         put(format!("{ch}/dyn/on"), int(i32::from(i < 13)));
     }
     for input in 17..=24 {
@@ -594,11 +595,11 @@ fn put_file_values(put: &mut impl FnMut(String, Value)) {
     put("/routing/usb/17/src".into(), Value::Int(36));
     put("/routing/usb/18/src".into(), Value::Int(37));
     put("/config/solo/source".into(), Value::Int(3));
-    put("/config/solo/sourcetrim".into(), Value::Float(0.6));
+    put("/config/solo/sourcetrim".into(), Value::Float(0.5));
     put("/config/solo/dimatt".into(), Value::Float(0.5));
 
     // A sub octaver inserted on the beatboxer and the bass, then hall, room and delay.
-    for (slot, kind) in [(1, 57), (2, 0), (3, 2), (4, 20)] {
+    for (slot, kind) in [(1, 20), (2, 0), (3, 3), (4, 10)] {
         put(format!("/fx/{slot}/type"), Value::Int(kind));
         for (address, value) in initial_settings(&format!("/fx/{slot}"), kind) {
             put(address, value);

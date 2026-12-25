@@ -203,7 +203,7 @@ async fn another_effect_brings_its_own_settings() {
         |client: &Client| client.seen.iter().filter(|(a, _)| a.starts_with("/fx/1/par/")).count();
     client.seen.retain(|address, _| !address.starts_with("/fx/1/par/"));
     // From a sub octaver to a limiter. Moves meant for the old one go nowhere.
-    client.session.set("/fx/1/type", Value::Int(30)).unwrap();
+    client.session.set("/fx/1/type", Value::Int(38)).unwrap();
     client.session.set("/fx/1/par/03", Value::Float(0.3)).unwrap();
     client.idle(Duration::from_millis(900)).await;
     assert_eq!(settings(&client), 64);

@@ -6,7 +6,7 @@
 //! Files, checking, the pretend mixer and the interface all use it.
 //!
 //! Ranges, steps and starting values come from Behringer's "X AIR Mixer Series Remote
-//! Control Protocol", decimals and words from X AIR Edit 1.8. Where the two disagree,
+//! Control Protocol", their order, decimals and words from X AIR Edit 1.8. Where the two disagree,
 //! X AIR Edit is followed, because it writes the files.
 
 mod table;
@@ -175,21 +175,36 @@ mod tests {
 
     use super::*;
 
+    /// Read from X AIR Edit 1.8.1 by letting it connect to a pretend mixer. A wrong place
+    /// here would load another effect than the one on screen.
     #[test]
     fn every_type_is_described_in_the_mixers_order() {
+        let order = "HALL AMBI RPLT ROOM CHAM PLAT VREV VRM GATE RVRS DLY 3TAP 4TAP CRS FLNG \
+                     PHAS DIMC FILT ROTA PAN SUB D/RV CR/R FL/R D/CR D/FL MODD GEQ2 GEQ TEQ2 TEQ \
+                     DES2 DES P1A P1A2 PQ5 PQ5S WAVD LIM CMB CMB2 FAC FAC1M FAC2 LEC LEC2 ULC \
+                     ULC2 ENH2 ENH EXC2 EXC IMG EDI SON AMP2 AMP DRV2 DRV PIT2 PIT";
         let codes: Vec<&str> = EFFECTS.iter().map(|e| e.code).collect();
-        assert_eq!(codes.len(), 61);
-        assert_eq!((codes[0], codes[20], codes[57], codes[60]), ("HALL", "DLY", "SUB", "CMB2"));
+        assert_eq!(codes, order.split_whitespace().collect::<Vec<_>>());
         let names: HashSet<&str> = EFFECTS.iter().map(|e| e.name).collect();
         assert_eq!(names.len(), 61);
+    }
+
+    /// X AIR Edit loses the second half if there are two switches.
+    #[test]
+    fn mid_and_side_share_one_switch() {
+        let effect = EFFECTS.iter().find(|e| e.code == "FAC1M").unwrap();
+        let sides: Vec<Side> = effect.settings().map(|s| s.side).collect();
+        assert_eq!(sides[0], Side::Both);
+        assert!(sides[1..7].iter().all(|s| *s == Side::A));
+        assert!(sides[7..].iter().all(|s| *s == Side::B));
     }
 
     #[test]
     fn effects_have_as_many_settings_as_documented() {
         let counts = [
-            12, 16, 16, 16, 12, 10, 10, 9, 13, 10, 11, 12, 6, 12, 12, 12, 12, 12, 12, 13, 12, 15,
-            15, 32, 64, 32, 64, 12, 8, 6, 8, 9, 16, 7, 14, 9, 18, 10, 20, 7, 9, 14, 6, 6, 11, 22,
-            9, 18, 7, 14, 14, 5, 10, 6, 12, 8, 8, 10, 7, 29, 58,
+            12, 10, 16, 16, 16, 12, 10, 13, 10, 9, 12, 15, 15, 11, 12, 12, 7, 14, 8, 9, 10, 12, 12,
+            12, 12, 12, 13, 64, 32, 64, 32, 6, 6, 11, 22, 9, 18, 6, 8, 29, 58, 7, 13, 14, 5, 10, 6,
+            12, 16, 9, 14, 7, 7, 8, 8, 18, 9, 20, 10, 12, 6,
         ];
         for (effect, count) in EFFECTS.iter().zip(counts) {
             assert_eq!(effect.settings().count(), count, "{}", effect.code);
@@ -219,7 +234,7 @@ mod tests {
 
     #[test]
     fn values_get_the_kind_the_mixer_expects() {
-        let sub = effect(57).unwrap();
+        let sub = effect(20).unwrap();
         let (on, dry) = (sub.setting(5).unwrap(), sub.setting(7).unwrap());
         assert_eq!((on.label, on.side), ("On", Side::B));
         assert_eq!(on.fit(1.0), Some(Position::Int(1)));

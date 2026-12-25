@@ -154,7 +154,7 @@ fn gate(base: &str) -> [Node; 2] {
     let gate = format!("{base}/gate");
     let fields = [
         ("on", ON_OFF),
-        ("mode", Format::Choice(&["GATE", "EXP2", "EXP3", "EXP4", "DUCK"])),
+        ("mode", Format::Choice(&["EXP2", "EXP3", "EXP4", "GATE", "DUCK"])),
         ("thr", linear(-80.0, 0.0, 161, ONE_DECIMAL)),
         ("range", linear(3.0, 60.0, 58, ONE_DECIMAL)),
         ("attack", ATTACK),
@@ -222,9 +222,15 @@ fn graphic_eq(base: &str) -> Node {
 
 /// On, fader, to main and pan, then the ten sends.
 fn mix_and_sends(base: &str) -> Vec<Node> {
-    let tap = Format::Choice(&["IN", "PREEQ", "POSTEQ", "PRE", "POST", "GRP"]);
-    let send = [("level", SEND_LEVEL), ("grpon", ON_OFF), ("tap", tap), ("pan", PAN)];
     let sends = (1..=10).map(|n| {
+        // Only a bus can be a subgroup. X AIR Edit turns `GRP` on an FX send into `POST`.
+        let tap: &[&str] = if n <= 6 {
+            &["IN", "PREEQ", "POSTEQ", "PRE", "POST", "GRP"]
+        } else {
+            &["IN", "PREEQ", "POSTEQ", "PRE", "POST|GRP"]
+        };
+        let tap = Format::Choice(tap);
+        let send = [("level", SEND_LEVEL), ("grpon", ON_OFF), ("tap", tap), ("pan", PAN)];
         // Sends 1 to 6 are buses. The odd one of each pair holds the pan.
         let has_pan = n <= 6 && n % 2 == 1;
         node(format!("{base}/mix/{n:02}"), if has_pan { &send[..] } else { &send[..3] })
@@ -291,11 +297,10 @@ fn config_nodes() -> Vec<Node> {
     let solo = [
         ("level", SEND_LEVEL),
         ("source", sources),
-        // The parameter list says 73 and 40 steps for these two, but then the
-        // 0.0 and -20 in real files could not exist.
-        ("sourcetrim", linear(-18.0, 12.0, 61, ONE_DECIMAL)),
+        ("sourcetrim", linear(-18.0, 18.0, 73, ONE_DECIMAL)),
         ("chmode", listen),
         ("busmode", listen),
+        // The parameter list says 40 steps, but then the -20 in real files could not exist.
         ("dimatt", linear(-40.0, 0.0, 41, WHOLE)),
         ("dim", ON_OFF),
         ("mono", ON_OFF),

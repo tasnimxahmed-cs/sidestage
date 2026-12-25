@@ -188,7 +188,11 @@ fn build() -> Registry {
     for base in channels.iter().chain(&returns) {
         for send in 1..=10 {
             add(Tier::Surface, &format!("{base}/mix/{send:02}"), &[("level", FLOAT)]);
-            add(Tier::Detail, &format!("{base}/mix/{send:02}"), &[("tap", choice(5))]);
+            add(
+                Tier::Detail,
+                &format!("{base}/mix/{send:02}"),
+                &[("tap", choice(if send <= 6 { 5 } else { 4 }))],
+            );
         }
     }
 
@@ -406,7 +410,7 @@ mod tests {
     #[test]
     fn effect_settings_follow_the_effect_in_their_slot() {
         // A sub octaver: On is a choice, Dry a number. The interface sends 1 for both.
-        let sub = |address: &str| (address == "/fx/1/type").then_some(Value::Int(57));
+        let sub = |address: &str| (address == "/fx/1/type").then_some(Value::Int(20));
         assert_eq!(fit("/fx/1/par/01", Value::Int(1), sub), Some(Value::Int(1)));
         assert_eq!(fit("/fx/1/par/03", Value::Int(1), sub), Some(Value::Float(1.0)));
         assert_eq!(fit("/fx/1/par/01", Value::Float(0.4), sub), None);
