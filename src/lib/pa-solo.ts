@@ -86,7 +86,7 @@ export class PaSolo {
   private unmute() {
     if (!this.store.editable) return;
     this.busy = true;
-    for (const strip of INPUTS) if (this.state.muted.includes(strip.id)) this.store.set(strip.on, 1);
+    for (const strip of INPUTS) if (this.state.muted.includes(strip.id)) this.store.setQuietly(strip.on, 1);
     this.busy = false;
     this.update({ muted: [] });
   }
@@ -99,13 +99,13 @@ export class PaSolo {
     // Mute before unmuting, so that nothing is ever louder than either mix.
     for (const strip of INPUTS) {
       if (heard.size && !heard.has(strip) && isOn(this.store, strip.on)) {
-        this.store.set(strip.on, 0);
+        this.store.setQuietly(strip.on, 0);
         muted.add(strip.id);
       }
     }
     for (const strip of INPUTS) {
       if (muted.has(strip.id) && (!heard.size || heard.has(strip))) {
-        this.store.set(strip.on, 1);
+        this.store.setQuietly(strip.on, 1);
         muted.delete(strip.id);
       }
     }

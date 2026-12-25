@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
+import { History, type HistoryState } from "./history";
 import type { LinkState, MixerEvent, MixerInfo, Transport, Value } from "./types";
 
 export interface Status {
@@ -31,6 +32,9 @@ export class MixerStore {
   private inFlight = new Set<Promise<void>>();
   /** Ignores events from a connection that has since been replaced. */
   private generation = 0;
+  /** The slot this app saves to. Its number then changes, but nothing in the mix does. */
+  private savedTo?: Value;
+  readonly history = new History(this);
   status: Status = DISCONNECTED;
 
   constructor(readonly transport: Pick<Transport, "discover" | "connect" | "connectDemo" | "disconnect" | "set" | "unmuteOnClose">) {}
@@ -66,6 +70,13 @@ export class MixerStore {
   /** Shows the change at once and sends it, at most once per frame per control. */
   set(address: string, value: Value) {
     if (!this.editable) return;
+    this.history.record(address, value);
+    this.setQuietly(address, value);
+  }
+
+  /** The same, for a change that the app makes by itself, so that undo passes over it. */
+  setQuietly(address: string, value: Value) {
+    if (!this.editable) return;
     this.apply(address, value);
     this.outgoing.set(address, value);
     if (this.flushScheduled) return;
@@ -78,6 +89,9 @@ export class MixerStore {
   trigger(address: string, value: number) {
     if (!this.editable) return;
     this.flush();
+    // An old value must not come back into another song.
+    if (address === "/-snap/load") this.history.clear();
+    if (address === "/-snap/save" && this.get("/-snap/index") !== value) this.savedTo = value;
     this.send(address, value);
   }
 
@@ -108,6 +122,7 @@ export class MixerStore {
   /** Shows a file instead of a mixer. */
   show(name: string, values: [string, Value][]) {
     this.generation += 1;
+    this.history.clear();
     this.values.clear();
     this.outgoing.clear();
     for (const [address, value] of values) this.values.set(address, value);
@@ -116,6 +131,7 @@ export class MixerStore {
   }
 
   setSending(sending: number | undefined) {
+    this.history.clear();
     this.update({ sending });
   }
 
@@ -139,8 +155,18 @@ export class MixerStore {
   /** Shows values without sending them. Effect types go first: they clear their old settings. */
   learn(values: [string, Value][]) {
     const isType = ([address]: [string, Value]) => address.endsWith("/type") && address.startsWith("/fx/");
+    for (const entry of values) this.hear(...entry);
     for (const entry of values.filter(isType)) this.apply(...entry);
     for (const entry of values) if (!isType(entry)) this.apply(...entry);
+    this.history.settled();
+  }
+
+  private hear(address: string, value: Value) {
+    this.history.heard(address, value);
+    if (address !== "/-snap/index" || this.values.get(address) === value) return;
+    // Somebody loaded a snapshot, perhaps on another device.
+    if (this.savedTo !== value) this.history.clear();
+    this.savedTo = undefined;
   }
 
   private update(status: Partial<Status>) {
@@ -151,6 +177,7 @@ export class MixerStore {
   async connect(target: { ip: string } | "demo") {
     const generation = ++this.generation;
     const demo = target === "demo";
+    this.history.clear();
     this.values.clear();
     this.outgoing.clear();
     this.update({ ...DISCONNECTED, phase: "connecting", demo });
@@ -186,10 +213,13 @@ export class MixerStore {
         this.update({ sync: event.total ? event.done / event.total : 1 });
         break;
       case "sending":
-        this.update({ sending: event.total ? event.done / event.total : 1 });
+        this.setSending(event.total ? event.done / event.total : 1);
         break;
       case "link":
-        if (event.link === "lost") this.outgoing.clear();
+        if (event.link === "lost") {
+          this.outgoing.clear();
+          this.history.clear();
+        }
         this.update({ link: event.link });
         break;
     }
@@ -262,6 +292,11 @@ function useMany<T>(addresses: string[], read: (store: MixerStore) => T): T {
 /** Whether any of these switches is on. Pass the same array every time. */
 export const useAnyOn = (addresses: string[]): boolean =>
   useMany(addresses, (store) => addresses.some((address) => store.get(address) === 1));
+
+export function useHistory(): HistoryState {
+  const { history } = useDesk();
+  return useSyncExternalStore(history.subscribe, () => history.state);
+}
 
 /** Several texts at once, for a menu that lists many names. Pass the same array every time. */
 export function useTexts(addresses: string[]): string[] {

@@ -23,7 +23,7 @@ export function PaSoloButton() {
   // After the fader, so that the headphones match what the room hears.
   const [point, setPoint] = useState(1);
   const turnOn = () => {
-    for (const address of SOLO_POINT) mixer().set(address, point);
+    for (const address of SOLO_POINT) mixer().setQuietly(address, point);
     paSolo().turnOn();
   };
   return (
