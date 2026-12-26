@@ -2,6 +2,7 @@ node_modules/
 target/
 dist/
 dist-preview/
+dist-site/
 src-tauri/gen/schemas/
 *.log
 .DS_Store

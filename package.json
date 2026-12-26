@@ -15,6 +15,8 @@
     "tauri": "tauri",
     "check": "tsc --noEmit && vitest run && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
     "fixture": "cargo run -q -p xr18-sim --example export_state > src/lib/demo-state.json && cargo run -q -p xr18-effects --example export_effects > src/lib/effects.json",
+    "site": "vite --config vite.site.config.ts",
+    "site:build": "vite build --config vite.site.config.ts",
     "preview:build": "vite build --mode preview"
   },
   "dependencies": {

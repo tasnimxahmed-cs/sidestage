@@ -16,5 +16,5 @@
     "allowJs": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "vite.config.ts", "crates/phone-remote/page/remote.js"]
+  "include": ["src", "site", "vite.config.ts", "vite.site.config.ts", "crates/phone-remote/page/remote.js"]
 }

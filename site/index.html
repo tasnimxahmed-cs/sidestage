@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#060908" />
+    <title>Sidestage: Mix Your XR18 From the Side of the Stage</title>
+    <meta name="description" content="A desktop app for Windows and Mac that runs a Behringer XR18 over the network, with a remote for your phone. Try it in your browser." />
+    <meta property="og:title" content="Sidestage" />
+    <meta property="og:description" content="Mix your XR18 from the side of the stage. A desktop app for Windows and Mac." />
+    <meta property="og:url" content="https://tasnimxahmed-cs.github.io/sidestage/" />
+    <meta property="og:image" content="https://tasnimxahmed-cs.github.io/sidestage/preview.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="./icon.png" />
+    <link rel="stylesheet" href="./page.css" />
+    <script type="module" src="./page.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#download">Skip to Download</a>
+    <header class="top">
+      <a class="top-name" href="#top"><!-- logo --><span>Sidestage</span></a>
+      <nav aria-label="Page">
+        <a href="#effects">Effects</a>
+        <a href="#screens">Screens</a>
+        <a href="https://github.com/tasnimxahmed-cs/sidestage">GitHub</a>
+        <a href="#download">Download</a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <!-- glow tape -->
+        <div class="hero-words">
+          <h1>Mix your XR18 from the side of the stage.</h1>
+          <p>
+            Sidestage is a desktop app that runs a Behringer XR18 over the network, in place of X AIR Edit. It is made for people who
+            mix their own show while they are in it.
+          </p>
+          <div class="actions">
+            <a class="action action-main" href="https://github.com/tasnimxahmed-cs/sidestage/releases/latest/download/Sidestage-Portable-Windows.exe">Download for Windows</a>
+            <a class="action" href="https://github.com/tasnimxahmed-cs/sidestage/releases/latest/download/Sidestage-Mac-Apple-Silicon.dmg">Download for Mac</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="live" aria-label="Try It Here">
+        <div class="live-desk window">
+          <iframe id="desk" title="Sidestage with a pretend mixer" src="./demo.html"></iframe>
+        </div>
+        <div class="live-phone handset">
+          <iframe title="The phone remote" src="./phone.html#DEMO2345"></iframe>
+        </div>
+        <div class="live-note">
+          <p>
+            <strong>This is the app, not a video.</strong> It runs in your browser with a pretend mixer. Move a fader, solo someone, or open
+            another tab.
+          </p>
+          <button id="singers" class="action" type="button" aria-pressed="true">Stop the Singers</button>
+        </div>
+        <p class="live-note-phone">
+          <strong>Press Next on the phone.</strong> It turns green when the mixer has confirmed the song. It can load the song before or
+          after, and nothing else.
+        </p>
+      </section>
+
+      <section class="part part-fit">
+        <div class="part-words">
+          <h2>Fits Any Window</h2>
+          <p>
+            Drag the edge. When strips would get too narrow to use, some move to another page. Nothing is cut off, and there is no “fit to
+            width” to look for.
+          </p>
+        </div>
+        <div id="fit" class="fit">
+          <div class="window"><iframe title="Sidestage in a window of any width" data-src="./demo.html"></iframe></div>
+          <button id="fit-edge" class="fit-edge" type="button" role="slider" aria-label="Width of the Window" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span></span></button>
+        </div>
+      </section>
+
+      <section class="part part-beside">
+        <div class="part-words">
+          <h2>Ready for a Bad Network</h2>
+          <p>Cut the network and watch. The app says so after 2.5 seconds and locks the controls. The sound carries on as it was.</p>
+          <p>
+            Whatever you move in the meantime is dropped, so nothing reaches the PA late. When the mixer is back, everything is read again
+            before you can touch it.
+          </p>
+          <button id="network" class="action action-main" type="button">Cut the Network</button>
+          <p id="network-says" class="quiet" role="status">Connected.</p>
+        </div>
+        <div class="window"><iframe id="shaky" title="Sidestage while the network is cut" data-src="./demo.html"></iframe></div>
+      </section>
+
+      <section class="part" id="effects">
+        <div class="part-words">
+          <h2>Effects You Can See</h2>
+          <p>
+            All 61 effects of the XR18 have a panel with real names and units. The sub octaver, hall, room and stereo delay are pictures.
+            Drag Decay to make the hall longer.
+          </p>
+        </div>
+        <div class="window window-tall"><iframe title="The effects of Sidestage" data-src="./demo.html?show=effects"></iframe></div>
+      </section>
+
+      <section class="part" id="screens">
+        <div class="part-words">
+          <h2>The Rest of the Desk</h2>
+        </div>
+        <div class="screens-tabs" role="tablist" aria-label="Screens">
+          <button role="tab" type="button" id="tab-channel" aria-controls="screen" aria-selected="true" data-image="channel">Channel</button>
+          <button role="tab" type="button" id="tab-lineup" aria-controls="screen" aria-selected="false" tabindex="-1" data-image="lineup">Lineup</button>
+          <button role="tab" type="button" id="tab-routing" aria-controls="screen" aria-selected="false" tabindex="-1" data-image="routing">Routing</button>
+          <button role="tab" type="button" id="tab-snapshots" aria-controls="screen" aria-selected="false" tabindex="-1" data-image="snapshots">Snapshots</button>
+          <button role="tab" type="button" id="tab-file" aria-controls="screen" aria-selected="false" tabindex="-1" data-image="file">File</button>
+          <button role="tab" type="button" id="tab-light" aria-controls="screen" aria-selected="false" tabindex="-1" data-image="mixer-light">Light Theme</button>
+        </div>
+        <figure id="screen" role="tabpanel" aria-labelledby="tab-channel">
+          <figcaption id="screen-says">
+            Input, low cut, gate, EQ, compressor, groups, inserts and sends of one strip, on one page. The numbered points of the EQ can be dragged.
+          </figcaption>
+          <div class="window"><img id="screen-image" src="./images/channel.webp" width="2720" height="1680" alt="The Channel tab of Sidestage" loading="lazy" /></div>
+        </figure>
+      </section>
+
+      <section class="part">
+        <div class="part-words">
+          <h2>Careful With a Live PA</h2>
+        </div>
+        <dl class="rules">
+          <div><dt>A touch never makes a fader jump</dt><dd>Dragging moves it from where it is. The scroll wheel does nothing.</dd></div>
+          <div><dt>Every change is checked</dt><dd>The app reads back what it sent, and sends again what the network lost.</dd></div>
+          <div><dt>Loud things are said first</dt><dd>Before a file is sent, a red box names the gains that would jump and the 48 V that would change.</dd></div>
+          <div><dt>Files go out in a safe order</dt><dd>Mute, turn down, change, turn up, unmute. Each step waits for the mixer.</dd></div>
+          <div><dt>Undo knows about songs</dt><dd>100 steps back, and never into the song before.</dd></div>
+          <div><dt>Some buttons do not exist</dt><dd>Sidestage cannot reset the mixer, change its network or delete a snapshot.</dd></div>
+        </dl>
+      </section>
+
+      <section class="part" id="download">
+        <div class="part-words">
+          <h2>Download</h2>
+          <p>
+            Version 0.1.1 is an early one. On a real XR18 it has connected, shown live levels and changed snapshots from a phone. Everything else
+            has been tested with a simulated mixer. Try it with the amps off first.
+          </p>
+        </div>
+        <div class="downloads">
+          <div>
+            <h3>Windows 10 and 11</h3>
+            <p>One file that runs from anywhere, also from a USB stick.</p>
+            <div class="actions">
+              <a class="action action-main" href="https://github.com/tasnimxahmed-cs/sidestage/releases/latest/download/Sidestage-Portable-Windows.exe">Portable App</a>
+              <a class="action" href="https://github.com/tasnimxahmed-cs/sidestage/releases/latest/download/Sidestage-Setup-Windows.exe">Installer</a>
+            </div>
+            <p class="quiet">Windows does not know the app yet. The first time, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+          </div>
+          <div>
+            <h3>Mac With Apple Silicon</h3>
+            <p>M1 and later, with macOS 13.3 or later. It has not been tried on a real Mac yet.</p>
+            <div class="actions">
+              <a class="action action-main" href="https://github.com/tasnimxahmed-cs/sidestage/releases/latest/download/Sidestage-Mac-Apple-Silicon.dmg">Disk Image</a>
+            </div>
+            <p class="quiet">
+              The first time, macOS blocks it. Open <strong>System Settings</strong>, then <strong>Privacy &amp; Security</strong>, and choose
+              <strong>Open Anyway</strong>. Allow the local network when it asks, or it cannot find the mixer.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>Not affiliated with or endorsed by Behringer or Music Tribe. XR18 and X AIR are their names.</p>
+      <a href="https://github.com/tasnimxahmed-cs/sidestage">Source and Releases on GitHub</a>
+    </footer>
+  </body>
+</html>
