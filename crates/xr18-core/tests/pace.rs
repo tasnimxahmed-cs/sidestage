@@ -19,7 +19,7 @@ async fn complete(session: &Session) -> Duration {
     started.elapsed()
 }
 
-/// What Tas's scenes did on the real mixer: 147 ordinary values and the 23 insert effects.
+/// What a show's scenes did on the real mixer: 147 ordinary values and the 23 insert effects.
 fn like_a_scene() -> Vec<Stage> {
     let ordinary = registry().iter().filter(|p| {
         p.address.ends_with("/g")

@@ -75,7 +75,7 @@ export function parseUnit(scale: Scale, text: string): number | undefined {
 export const snap = ({ steps }: Scale, position: number) =>
   steps ? Math.round(position * (steps - 1)) / (steps - 1) : position;
 
-/** Tas mixes in steps of 1.5 dB, so every gain and level uses them. */
+/** Every gain and level moves in steps of 1.5 dB. */
 export const DB_STEP = 1.5;
 const FINE_DB_STEP = 0.5;
 /** The mixer rounds levels, so -9.0 may come back as -8.97. */
