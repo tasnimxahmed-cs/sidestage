@@ -108,7 +108,7 @@ This is an early version. Do not use it for the first time at a show: try it wit
 | Simulated mixer | Everything else, including lost packets, slow networks and dropouts |
 | X AIR Edit 1.8.1 | Files saved here open there with the same values, and the reverse |
 | Windows | Used on Windows 11 |
-| Mac | Built automatically. Not tried on a real Mac yet |
+| Mac | Every build is started on a Mac at GitHub. Nobody has mixed with it there yet |
 
 Still missing compared with X AIR Edit: the graphic EQ on buses and the main mix, stereo linking and automix, side-chain filters, the spectrum behind the EQ, choosing what a snapshot
 recalls, and the mixer’s own network settings. Both apps can be connected at the same time.
