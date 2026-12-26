@@ -56,7 +56,6 @@ jobs:
             cp target/release/sidestage.exe release/Sidestage-Portable-Windows.exe
             cp target/release/bundle/nsis/*.exe release/Sidestage-Setup-Windows.exe
           else
-            codesign --verify --deep --strict --verbose=2 target/release/bundle/macos/Sidestage.app || true
             cp target/release/bundle/dmg/*.dmg release/Sidestage-Mac-Apple-Silicon.dmg
           fi
           ls -l release
@@ -66,8 +65,34 @@ jobs:
           path: release/*
           if-no-files-found: error
 
-  release:
+  # Nobody on the project builds on a Mac, so the finished file is opened and started here.
+  try-on-a-mac:
     needs: app
+    runs-on: macos-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Sidestage-macOS }
+      - run: |
+          hdiutil attach -nobrowse -mountpoint /tmp/image Sidestage-Mac-Apple-Silicon.dmg
+          cp -R /tmp/image/Sidestage.app /tmp/
+          codesign --verify --deep --strict --verbose=2 /tmp/Sidestage.app
+          file /tmp/Sidestage.app/Contents/MacOS/sidestage
+          /tmp/Sidestage.app/Contents/MacOS/sidestage > app.log 2>&1 &
+          app=$!
+          sleep 15
+          screencapture -x screen.png || echo "No picture"
+          cat app.log
+          kill -0 $app
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Started-on-a-Mac
+          path: |
+            screen.png
+            app.log
+
+  release:
+    needs: [app, try-on-a-mac]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
