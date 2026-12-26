@@ -23,7 +23,7 @@ pub fn decode(blob: &[u8]) -> Option<Vec<i16>> {
         let count = count as usize;
         (count == slots || count + 1 == slots).then_some(count)
     };
-    let pairs = body.chunks_exact(2).map(|p| [p[0], p[1]]);
+    let pairs = body.as_chunks::<2>().0.iter().copied();
     if let Some(count) = fits(u32::from_le_bytes(head)) {
         Some(pairs.take(count).map(i16::from_le_bytes).collect())
     } else {
