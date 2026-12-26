@@ -52,7 +52,8 @@ function Point({ x, y, left, top, name, grab, onRelease }: {
   grab(): Move;
   onRelease?(): void;
 }) {
-  const drag = useRef<{ x: number; y: number; right: number; down: number; move: Move } | undefined>(undefined);
+  const drag = useRef<{ x: number; y: number; right: number; down: number; move: Move; grip: number } | undefined>(undefined);
+  const desk = useDesk();
   const settings = [x, y].filter((setting) => setting !== undefined);
   if (settings.some((setting) => !setting.known)) return null;
   const disabled = settings.some((setting) => !setting.editable);
@@ -85,10 +86,11 @@ function Point({ x, y, left, top, name, grab, onRelease }: {
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.currentTarget.setPointerCapture(event.pointerId);
-        drag.current = { x: event.clientX, y: event.clientY, right: 0, down: 0, move: grab() };
+        drag.current = { x: event.clientX, y: event.clientY, right: 0, down: 0, move: grab(), grip: desk.grip };
       }}
       onPointerMove={(event: PointerEvent<HTMLElement>) => {
         const box = event.currentTarget.parentElement?.getBoundingClientRect();
+        if (disabled || drag.current?.grip !== desk.grip) release();
         const now = drag.current;
         if (!now || !box?.width || !box.height || (event.clientX === now.x && event.clientY === now.y)) return;
         const fine = event.shiftKey ? 0.2 : 1;

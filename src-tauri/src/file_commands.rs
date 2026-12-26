@@ -198,7 +198,7 @@ pub fn keep_open(app: &AppHandle, label: &str) -> bool {
             "Keep Open".into(),
         ))
         .show_with_result(move |answer| match answer {
-            MessageDialogResult::Custom(text) if text == DISCARD => drop(window.destroy()),
+            MessageDialogResult::Custom(text) if text == DISCARD => close(&window),
             MessageDialogResult::Custom(text) if text == SAVE => {
                 tauri::async_runtime::spawn(save_and_close(window));
             }
@@ -207,9 +207,13 @@ pub fn keep_open(app: &AppHandle, label: &str) -> bool {
     true
 }
 
+fn close(window: &WebviewWindow) {
+    crate::close(&window.as_ref().window());
+}
+
 async fn save_and_close(window: WebviewWindow) {
     match save(&window.state::<App>(), &window, false).await {
-        Ok(Some(_)) => drop(window.destroy()),
+        Ok(Some(_)) => close(&window),
         Ok(None) => {}
         Err(error) => {
             let dialog = window.dialog().message(error.to_string()).title("Not Saved");

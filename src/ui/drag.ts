@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 import { clamp, nudge, type Scale } from "../lib/scale";
+import { useDesk } from "../lib/store";
 
 interface Options {
   axis: "x" | "y";
@@ -22,10 +23,11 @@ const DIRECTIONS: Record<string, 1 | -1> = {
 /**
  * Makes an element behave as a slider. Dragging is relative: touching a control
  * never makes it jump, which matters when it is feeding a PA. Hold Shift for
- * fine control.
+ * fine control. After a dropout or with another song it has to be taken hold of again.
  */
 export function useSlide({ axis, value, scale, neutral, disabled, onChange }: Options) {
-  const drag = useRef<{ at: number; value: number } | undefined>(undefined);
+  const drag = useRef<{ at: number; value: number; grip: number } | undefined>(undefined);
+  const desk = useDesk();
   const position = (event: PointerEvent) => (axis === "x" ? event.clientX : -event.clientY);
 
   return {
@@ -39,17 +41,18 @@ export function useSlide({ axis, value, scale, neutral, disabled, onChange }: Op
     onPointerDown(event: PointerEvent<HTMLElement>) {
       if (disabled || event.button !== 0) return;
       event.currentTarget.setPointerCapture(event.pointerId);
-      drag.current = { at: position(event), value };
+      drag.current = { at: position(event), value, grip: desk.grip };
     },
     onPointerMove(event: PointerEvent<HTMLElement>) {
-      if (!drag.current || disabled) return;
+      if (disabled || drag.current?.grip !== desk.grip) drag.current = undefined;
+      if (!drag.current) return;
       const box = event.currentTarget.getBoundingClientRect();
       const length = axis === "x" ? box.width : box.height;
       if (!length) return;
       const now = position(event);
       const moved = ((now - drag.current.at) / length) * (event.shiftKey ? 0.2 : 1);
       const next = clamp(drag.current.value + moved, 0, 1);
-      drag.current = { at: now, value: next };
+      drag.current = { ...drag.current, at: now, value: next };
       onChange(next);
     },
     onPointerUp: () => void (drag.current = undefined),

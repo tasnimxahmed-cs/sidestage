@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useDesk, useKnown, useNumber, useStatus, useText } from "../lib/store";
+import { useDesk, useFresh, useKnown, useNumber, useStatus, useText } from "../lib/store";
 import { DB_STEP, dbToFader, faderToDb, formatDb, nudge, parseDb, parseUnit, scales, snap, type Scale } from "../lib/scale";
 import { colorOf, nameOf, type Strip } from "../lib/strips";
 import { attachBar } from "../lib/meter-loop";
@@ -7,8 +7,8 @@ import { useSlide } from "./drag";
 
 export function useEditable(address?: string) {
   const status = useStatus();
-  const known = useKnown(address ?? "");
-  return status.phase === "connected" && status.link === "online" && (address ? known : true);
+  const fresh = useFresh(address ?? "");
+  return status.phase === "connected" && status.link === "online" && (address ? fresh : true);
 }
 
 /** Shown for anything the mixer has not reported, so that nobody trusts a guess. */

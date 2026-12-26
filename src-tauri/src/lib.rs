@@ -20,7 +20,8 @@ use phone_remote::{Remote, Song, Stage};
 use serde::Serializer;
 use tauri::State;
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Manager, Window, WindowEvent};
+use tauri::menu::{Menu, MenuItem, MenuItemKind};
+use tauri::{AppHandle, Manager, RunEvent, Window, WindowEvent};
 use xr18_core::MIXER_PORT;
 use xr18_core::discovery::{self, MixerInfo};
 use xr18_core::osc::Value;
@@ -242,9 +243,8 @@ fn save_setlist(
 /// Long enough for the unmutes to be sent and, if one is lost, sent again.
 const UNMUTE_TIME: Duration = Duration::from_millis(600);
 
-/// Unmutes what `unmute_on_close` named, then closes the window. False if there is nothing to do.
-fn unmute_first(window: &Window) -> bool {
-    let app = window.state::<App>();
+/// Unmutes what `unmute_on_close` named. False if there is nothing to do.
+fn unmute(app: &App) -> bool {
     let addresses = std::mem::take(&mut *app.unmute());
     if addresses.is_empty() {
         return false;
@@ -254,6 +254,14 @@ fn unmute_first(window: &Window) -> bool {
             let _ = active.session.set(address, Value::Int(1));
         }
     }
+    true
+}
+
+/// The same, then closes the window.
+fn unmute_first(window: &Window) -> bool {
+    if !unmute(&window.state::<App>()) {
+        return false;
+    }
     let window = window.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(UNMUTE_TIME).await;
@@ -262,8 +270,41 @@ fn unmute_first(window: &Window) -> bool {
     true
 }
 
+/// Closes without asking anything. Nobody stays muted because of it.
+fn close(window: &Window) {
+    if !unmute_first(window) {
+        let _ = window.destroy();
+    }
+}
+
+const QUIT: &str = "quit";
+
+/// A Mac's own Quit ends the app without closing the window, so nothing would ask about unsaved work.
+/// This is the usual menu, with a Quit that closes the window.
+fn mac_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let menu = Menu::default(app)?;
+    let items = menu.items()?;
+    if let Some(MenuItemKind::Submenu(first)) = items.first() {
+        // The last one is Quit.
+        let count = first.items()?.len();
+        first.remove_at(count.saturating_sub(1))?;
+        first.append(&MenuItem::with_id(app, QUIT, "Quit Sidestage", true, Some("Cmd+Q"))?)?;
+    }
+    Ok(menu)
+}
+
 pub fn run() -> tauri::Result<()> {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    if cfg!(target_os = "macos") {
+        builder = builder.menu(mac_menu).on_menu_event(|app, event| {
+            if event.id() == QUIT {
+                for window in app.webview_windows().values() {
+                    let _ = window.close();
+                }
+            }
+        });
+    }
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .manage(App::default())
         .on_window_event(|window, event| {
@@ -308,5 +349,12 @@ pub fn run() -> tauri::Result<()> {
             strip_commands::import_strips,
             strip_commands::take_import,
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())?;
+    app.run(|app, event| {
+        // Quit from the Dock and logging out come here without closing the window.
+        if matches!(event, RunEvent::Exit) && unmute(&app.state::<App>()) {
+            std::thread::sleep(UNMUTE_TIME);
+        }
+    });
+    Ok(())
 }

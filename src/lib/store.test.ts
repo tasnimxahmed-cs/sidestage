@@ -52,6 +52,31 @@ test("nothing moves while the mixer is out of reach", () => {
   expect(store.get(FADER)).toBe(0.9);
 });
 
+test("after a dropout a value shows, but counts only once it is reported again", () => {
+  const told = vi.fn();
+  store.subscribe(FADER, told);
+  emit({ type: "link", link: "lost" });
+  emit({ type: "link", link: "online" });
+  expect([store.get(FADER), store.isFresh(FADER)]).toEqual([0.5, false]);
+  // The same value as before is news too.
+  emit({ type: "params", values: [[FADER, 0.5]] });
+  expect([store.isFresh(FADER), told.mock.calls.length]).toEqual([true, 1]);
+});
+
+test("whatever is held is let go by a dropout and by another song, not by saving one", () => {
+  const { grip } = store;
+  emit({ type: "params", values: [["/-snap/index", 2]] });
+  const [first] = [store.grip];
+  store.trigger("/-snap/save", 7);
+  emit({ type: "params", values: [["/-snap/index", 7]] });
+  expect(store.grip).toBe(first);
+  emit({ type: "params", values: [["/-snap/index", 3]] });
+  expect(store.grip).toBe(first + 1);
+  emit({ type: "link", link: "lost" });
+  expect(store.grip).toBe(first + 2);
+  expect(first).toBeGreaterThanOrEqual(grip);
+});
+
 test("pending moves go out before a snapshot is saved", () => {
   store.set("/-snap/name", "Closer");
   store.trigger("/-snap/save", 7);

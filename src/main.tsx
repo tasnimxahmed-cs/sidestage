@@ -25,6 +25,14 @@ paSolo();
 // The design preview has no mixer to look for.
 if (import.meta.env.MODE === "preview") await store.connect("demo");
 
+// A browser's own menu offers to reload, which would take the controls away in the middle of a show.
+// Boxes for text keep theirs, for copy and paste.
+if (!import.meta.env.DEV) {
+  window.addEventListener("contextmenu", (event) => {
+    if (!(event.target instanceof Element && event.target.closest("input, textarea"))) event.preventDefault();
+  });
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Guard what="Sidestage" action={{ label: "Start Again", run: () => window.location.reload() }}>

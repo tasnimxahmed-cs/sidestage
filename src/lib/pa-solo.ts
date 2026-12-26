@@ -65,7 +65,7 @@ export class PaSolo {
   get ready() {
     const { store } = this;
     const needed = INPUTS.flatMap((strip) => [strip.on, strip.solo, groupBits(strip, "dca")]);
-    return store.editable && needed.every((address) => store.get(address) !== undefined);
+    return store.editable && needed.every((address) => store.isFresh(address));
   }
 
   turnOn() {

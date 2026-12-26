@@ -67,16 +67,17 @@ export function EqGraph({
   const on = useNumber(`${strip.base}/eq/on`) === 1;
   const editable = useEditable();
   const area = useRef<HTMLDivElement>(null);
-  const dragging = useRef<{ x: number; y: number } | undefined>(undefined);
+  const dragging = useRef<{ x: number; y: number; grip: number } | undefined>(undefined);
   const curve = curvePath(bands, WIDTH, HEIGHT);
 
   const move = (event: PointerEvent, index: number) => {
     const box = area.current?.getBoundingClientRect();
     const band = bands[index];
-    if (!dragging.current || !box || !band || !editable) return;
+    const base = `${strip.base}/eq/${index + 1}`;
+    if (!editable || dragging.current?.grip !== desk.grip || !desk.isFresh(`${base}/f`)) dragging.current = undefined;
+    if (!dragging.current || !box || !band) return;
     const x = (event.clientX - box.left) / box.width - dragging.current.x;
     const y = (event.clientY - box.top) / box.height - dragging.current.y;
-    const base = `${strip.base}/eq/${index + 1}`;
     desk.set(`${base}/f`, clamp(x, 0, 1));
     // Cuts have no gain to move.
     if (band.type !== 0 && band.type !== 5) {
@@ -129,6 +130,7 @@ export function EqGraph({
               dragging.current = {
                 x: (event.clientX - box.left) / box.width - xOf(band.frequency),
                 y: (event.clientY - box.top) / box.height - yOf(isCut ? 0 : band.gain),
+                grip: desk.grip,
               };
             }}
             onPointerMove={(event) => move(event, i)}

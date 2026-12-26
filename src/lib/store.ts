@@ -24,6 +24,13 @@ const DISCONNECTED: Status = { phase: "disconnected", link: "online", sync: 0, d
  */
 export class MixerStore {
   private values = new Map<string, Value>();
+  /** Shown since before a dropout, and not reported again yet. */
+  private old = new Set<string>();
+  /**
+   * Another number once everything may have changed: after a dropout, and with another song. Whatever is being
+   * dragged then has to be let go, or its old level would come back into the new mix.
+   */
+  grip = 0;
   private listeners = new Map<string, Set<Listener>>();
   private statusListeners = new Set<Listener>();
   private watchers = new Set<{ pattern: RegExp; listener: Listener }>();
@@ -46,6 +53,11 @@ export class MixerStore {
 
   get(address: string): Value | undefined {
     return this.values.get(address);
+  }
+
+  /** Whether the mixer has reported this since it was last reached. */
+  isFresh(address: string): boolean {
+    return this.values.has(address) && !this.old.has(address);
   }
 
   subscribe(address: string, listener: Listener): () => void {
@@ -118,7 +130,7 @@ export class MixerStore {
     if (!this.editable) return;
     this.flush();
     // An old value must not come back into another song.
-    if (address === "/-snap/load") this.history.clear();
+    if (address === "/-snap/load") this.letGo();
     if (address === "/-snap/save" && this.get("/-snap/index") !== value) this.savedTo = value;
     this.send(address, value);
     // The same snapshot again brings no news from the mixer, so it is told from here.
@@ -154,6 +166,7 @@ export class MixerStore {
     this.generation += 1;
     this.history.clear();
     this.values.clear();
+    this.old.clear();
     this.outgoing.clear();
     for (const [address, value] of values) this.values.set(address, value);
     this.update({ phase: "connected", link: "online", info: { ip: "", name, model: "", firmware: "" }, sync: 1 });
@@ -175,8 +188,19 @@ export class MixerStore {
     this.update({ sending });
   }
 
+  /** What was done or held until now belongs to another mix. */
+  private letGo() {
+    this.history.clear();
+    this.grip += 1;
+  }
+
   private apply(address: string, value: Value) {
-    if (this.values.get(address) === value) return;
+    const wasOld = this.old.delete(address);
+    if (this.values.get(address) === value) {
+      // The same value, but from now on it is certain.
+      if (wasOld) this.listeners.get(address)?.forEach((listener) => listener());
+      return;
+    }
     this.values.set(address, value);
     if (/^\/fx\/\d\/type$/.test(address)) this.forgetSettings(address.replace("type", "par/"));
     this.listeners.get(address)?.forEach((listener) => listener());
@@ -189,6 +213,7 @@ export class MixerStore {
     for (const address of old(this.outgoing)) this.outgoing.delete(address);
     for (const address of old(this.values)) {
       this.values.delete(address);
+      this.old.delete(address);
       this.listeners.get(address)?.forEach((listener) => listener());
     }
   }
@@ -208,7 +233,7 @@ export class MixerStore {
     if (address !== "/-snap/index" || before === value) return;
     // Somebody loaded a snapshot, perhaps on another device.
     if (this.savedTo !== value) {
-      this.history.clear();
+      this.letGo();
       // The first one after connecting is only where the mixer already was.
       if (before !== undefined) this.songListeners.forEach((listener) => listener());
     }
@@ -225,6 +250,7 @@ export class MixerStore {
     const demo = target === "demo";
     this.history.clear();
     this.values.clear();
+    this.old.clear();
     this.outgoing.clear();
     this.setHealth(undefined);
     this.update({ ...DISCONNECTED, phase: "connecting", demo });
@@ -269,7 +295,8 @@ export class MixerStore {
       case "link":
         if (event.link === "lost") {
           this.outgoing.clear();
-          this.history.clear();
+          this.letGo();
+          this.old = new Set(this.values.keys());
         }
         this.update({ link: event.link });
         break;
@@ -330,6 +357,15 @@ export const useSending = () => useStatus().sending !== undefined;
 /** False until the mixer has reported this value, so nothing acts on a guess. */
 export function useKnown(address: string): boolean {
   return useValue(address) !== undefined;
+}
+
+/** The same, and since the last dropout: until then a control shows where it was, and must not be moved from there. */
+export function useFresh(address: string): boolean {
+  const store = useDesk();
+  return useSyncExternalStore(
+    useCallback((listener) => store.subscribe(address, listener), [store, address]),
+    () => store.isFresh(address),
+  );
 }
 
 /** False for a file, which makes no sound: nothing moves on its meters, and nothing in it can be too loud yet. */
