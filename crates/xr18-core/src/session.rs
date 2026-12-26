@@ -36,6 +36,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 /// The mixer forgets a client after 10 s. Renewing at 4 s survives a lost packet.
 const RENEW_EVERY: Duration = Duration::from_secs(4);
 const PROBE_AFTER: Duration = Duration::from_millis(800);
+/// Levels come every 50 ms.
+const INTERRUPTED_AFTER: Duration = Duration::from_millis(300);
 const LOST_AFTER: Duration = Duration::from_millis(2_500);
 
 const READS_PER_TICK: usize = 8;
@@ -59,6 +61,8 @@ const HEALTH_EVERY: Duration = Duration::from_secs(1);
 /// Levels are only worth showing at once. If this much is waiting for the interface, they are skipped.
 const EVENTS_WAITING: usize = 8;
 const EVENTS: usize = 256;
+/// How long saving a snapshot waits for the mixer to confirm its name.
+const NAME_WAIT: Duration = Duration::from_millis(1_000);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -304,9 +308,14 @@ struct Read {
     attempts: u8,
 }
 
+/// Enough for any run of moves that can be lost before the link itself is.
+const EARLIER_MOVES: usize = 32;
+
 struct Write {
     /// What the mixer held before. Seeing it again means our packet was lost.
     before: Option<Value>,
+    /// Sent earlier in the same move. The mixer holding one of these means that a later packet was lost.
+    earlier: VecDeque<Value>,
     wanted: Value,
     dirty: bool,
     last_sent: Instant,
@@ -325,6 +334,7 @@ impl Write {
     fn new(before: Option<Value>, wanted: Value, now: Instant, from_file: bool) -> Self {
         Self {
             before,
+            earlier: VecDeque::new(),
             wanted,
             dirty: true,
             last_sent: now,
@@ -337,10 +347,7 @@ impl Write {
     }
 
     fn arrived(&self, value: &Value) -> bool {
-        match (&self.wanted, value) {
-            (Value::Float(a), Value::Float(b)) => (a - b).abs() <= SAME_POSITION,
-            (wanted, value) => wanted == value,
-        }
+        same(&self.wanted, value)
     }
 
     /// Whether to send it again, given what the mixer holds.
@@ -351,8 +358,17 @@ impl Write {
             self.attempts < BATCH_ATTEMPTS && (unchanged || !self.arrived(value))
         } else {
             // Any other value means someone else moved the same control.
-            self.attempts < WRITE_ATTEMPTS && unchanged
+            let halfway = !self.arrived(value) && self.earlier.iter().any(|v| same(v, value));
+            self.attempts < WRITE_ATTEMPTS && (unchanged || halfway)
         }
+    }
+}
+
+/// The mixer rounds positions to its own steps.
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Float(a), Value::Float(b)) => (a - b).abs() <= SAME_POSITION,
+        (a, b) => a == b,
     }
 }
 
@@ -399,6 +415,13 @@ impl Batch {
     }
 }
 
+/// A snapshot to be saved as soon as the mixer has its name.
+struct Save {
+    slot: Value,
+    /// The mix matters more than the name, so it does not wait forever.
+    latest: Instant,
+}
+
 struct Worker {
     socket: UdpSocket,
     events: mpsc::Sender<Event>,
@@ -428,6 +451,9 @@ struct Worker {
     batch: Option<Batch>,
     sending: Arc<AtomicBool>,
     resync_at: Option<Instant>,
+    save: Option<Save>,
+    /// The name of the slot that was saved to. Reading the mix leaves names out.
+    saved_name: Option<String>,
     last_pump: Instant,
     last_heard: Instant,
     last_probe: Instant,
@@ -465,6 +491,8 @@ impl Worker {
             batch: None,
             sending,
             resync_at: None,
+            save: None,
+            saved_name: None,
             last_pump: now,
             last_heard: now,
             last_probe: now,
@@ -499,7 +527,8 @@ impl Worker {
                         }
                     }
                     Some(Command::StopSending) => self.end_batch(SendEnd::Stopped),
-                    None => return,
+                    // Disconnected right after pressing Save.
+                    None => return self.save_now(Instant::now()),
                 },
                 _ = tick.tick() => {
                     if self.events.is_closed() {
@@ -603,6 +632,9 @@ impl Worker {
             // Forget everything, so that every value is reported afresh. The
             // interface may be showing moves that never got this far.
             self.known.clear();
+            if self.lines == Lines::No {
+                self.lines = Lines::NotKnown;
+            }
             self.read_everything();
         }
 
@@ -622,7 +654,11 @@ impl Worker {
             return;
         }
         if message.address == "/xinfo" {
-            self.monitor.answered(now);
+            // The only sure sign that a fast network became slow: after a second question for the same
+            // value it is not known which one was answered.
+            if let Some(took) = self.monitor.answered(now) {
+                self.pace.answered(took);
+            }
             return;
         }
         if message.args.is_empty() {
@@ -739,11 +775,19 @@ impl Worker {
         if is_trigger {
             // Never repeated automatically: recalling twice could undo a change
             // made in between.
-            if address == "/-snap/load" || address == "/-snap/save" {
+            let now = Instant::now();
+            // Anything asked for before this comes first.
+            self.save_now(now);
+            if address == "/-snap/save" {
                 self.end_batch(SendEnd::Stopped);
-                self.flush_writes(Instant::now());
+                self.save = Some(Save { slot: value, latest: now + NAME_WAIT });
+                return self.save_when_named(now);
+            }
+            if address == "/-snap/load" {
+                self.end_batch(SendEnd::Stopped);
+                self.flush_writes(now);
                 self.writes.clear();
-                self.resync_at = Some(Instant::now() + RECALL_PAUSE);
+                self.resync_at = Some(now + RECALL_PAUSE);
             }
             self.transmit(&Message::with(address, value));
             return;
@@ -762,14 +806,43 @@ impl Worker {
             batch.give_up_on(&address);
         }
         let now = Instant::now();
-        let before = match self.writes.remove(&address) {
-            Some(earlier) => earlier.before,
-            None => self.known.get(&address).cloned(),
+        let (before, earlier) = match self.writes.remove(&address) {
+            Some(mut last) => {
+                // Not sent yet, so the mixer cannot hold it.
+                if last.attempts > 0 {
+                    last.earlier.push_back(last.wanted);
+                }
+                if last.earlier.len() > EARLIER_MOVES {
+                    last.earlier.pop_front();
+                }
+                (last.before, last.earlier)
+            }
+            None => (self.known.get(&address).cloned(), VecDeque::new()),
         };
         self.known.insert(address.clone(), value.clone());
         // The interface already shows this value, so there is nothing to report.
         self.changed.remove(&address);
-        self.writes.insert(address, Write::new(before, value, now, false));
+        let write = Write { earlier, ..Write::new(before, value, now, false) };
+        self.writes.insert(address, write);
+    }
+
+    /// The mixer saves under the name it holds at that moment, which would be the last song's if ours was lost.
+    fn save_when_named(&mut self, now: Instant) {
+        let named = !self.writes.contains_key("/-snap/name");
+        if self.save.as_ref().is_some_and(|save| named || now >= save.latest) {
+            self.save_now(now);
+        }
+    }
+
+    /// Sent once, like every action.
+    fn save_now(&mut self, now: Instant) {
+        let Some(Save { slot, .. }) = self.save.take() else { return };
+        self.flush_writes(now);
+        if let Value::Int(slot) = &slot {
+            self.saved_name = Some(format!("/-snap/{slot:02}/name"));
+        }
+        self.transmit(&Message::with("/-snap/save", slot));
+        self.resync_at = Some(now + RECALL_PAUSE);
     }
 
     /// Sends the next values of a file, a few at a time, or moves to its next stage.
@@ -848,7 +921,11 @@ impl Worker {
             if self.resync_at.is_some_and(|t| now >= t) {
                 self.resync_at = None;
                 self.read_mix();
+                if let Some(name) = self.saved_name.take() {
+                    self.ask_later([name.as_str()].into_iter());
+                }
             }
+            self.save_when_named(now);
             let mut budget = read_budget(now - self.last_pump);
             self.last_pump = now;
             if self.batch.is_some() {
@@ -888,10 +965,36 @@ impl Worker {
             self.reads.clear();
             self.queue.clear();
             self.resync_at = None;
+            (self.save, self.saved_name) = (None, None);
+        }
+        if silence >= INTERRUPTED_AFTER && self.lines == Lines::NotKnown {
+            self.monitor.interrupted();
         }
         if silence >= PROBE_AFTER && now - self.last_probe >= PROBE_AFTER {
             self.last_probe = now;
+            if !self.is_online() {
+                self.follow_network();
+            }
             self.transmit(&Message::query("/xinfo"));
+        }
+    }
+
+    /// A socket keeps the address that this computer had when it connected. After changing from a cable to
+    /// Wi-Fi, answers would go to an address that is gone.
+    fn follow_network(&mut self) {
+        let fresh = || -> io::Result<Option<UdpSocket>> {
+            let fresh = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+            fresh.connect(self.socket.peer_addr()?)?;
+            // Otherwise the present one stays: an answer may still be on its way to it.
+            if fresh.local_addr()?.ip() == self.socket.local_addr()?.ip() {
+                return Ok(None);
+            }
+            fresh.set_nonblocking(true)?;
+            UdpSocket::from_std(fresh).map(Some)
+        };
+        // Without any network it is tried again with the next probe.
+        if let Ok(Some(socket)) = fresh() {
+            self.socket = socket;
         }
     }
 
@@ -986,7 +1089,12 @@ impl Worker {
             self.pace.missed(now);
             let is_line = self.registry.line(&address).is_some();
             let Some(read) = self.reads.get_mut(&address) else { continue };
-            if is_line && self.lines == Lines::NotKnown && read.attempts >= FIRST_LINE_ATTEMPTS {
+            // A mixer that answers other questions meanwhile. A network that stands still answers none.
+            if is_line
+                && self.lines == Lines::NotKnown
+                && read.attempts >= FIRST_LINE_ATTEMPTS
+                && self.monitor.answered_around(read.sent)
+            {
                 self.lines = Lines::No;
                 self.read_everything();
                 return;
@@ -1063,6 +1171,25 @@ mod tests {
         // If it stays, both are the same step to the mixer.
         write.attempts = BATCH_ATTEMPTS;
         assert!(!write.was_lost(&old) && write.arrived(&old));
+    }
+
+    #[tokio::test]
+    // A Mac only has 127.0.0.1.
+    #[cfg(not(target_os = "macos"))]
+    async fn it_follows_this_computer_to_another_address() {
+        let mixer = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let old = UdpSocket::bind("127.0.0.2:0").await.unwrap();
+        old.connect(mixer.local_addr().unwrap()).await.unwrap();
+        let (events, _keep) = mpsc::channel(EVENTS);
+        let (link, _link) = watch::channel(Link::Lost);
+        let mut worker = Worker::new(old, events, link, Arc::default());
+        worker.follow_network();
+        let moved = worker.socket.local_addr().unwrap();
+        assert_eq!(moved.ip(), Ipv4Addr::LOCALHOST);
+        assert_eq!(worker.socket.peer_addr().unwrap(), mixer.local_addr().unwrap());
+        // Nothing changes while the address is right.
+        worker.follow_network();
+        assert_eq!(worker.socket.local_addr().unwrap(), moved);
     }
 
     #[test]

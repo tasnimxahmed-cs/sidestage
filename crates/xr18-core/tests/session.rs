@@ -4,11 +4,13 @@
 
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use tokio::net::UdpSocket;
 use tokio::sync::mpsc::Receiver;
 use tokio::time::timeout;
-use xr18_core::osc::Value;
+use xr18_core::osc::{Message, Value};
 use xr18_core::session::{Event, Link, SendEnd, Session, SessionError, Stage};
 use xr18_sim::Sim;
 
@@ -22,7 +24,11 @@ struct Client {
 
 impl Client {
     async fn to(sim: &Sim) -> Self {
-        let (session, events) = Session::connect(Ipv4Addr::LOCALHOST, sim.port()).await.unwrap();
+        Self::at(sim.port()).await
+    }
+
+    async fn at(port: u16) -> Self {
+        let (session, events) = Session::connect(Ipv4Addr::LOCALHOST, port).await.unwrap();
         Self { session, events, seen: HashMap::new() }
     }
 
@@ -58,6 +64,38 @@ impl Client {
     async fn idle(&mut self, time: Duration) {
         let _ = timeout(time, self.until("nothing", |_| false)).await;
     }
+}
+
+type Drops = Arc<Mutex<Box<dyn FnMut(&Message) -> bool + Send>>>;
+
+/// Stands between a client and the mixer, and loses the packets that a test picks.
+async fn losing(sim: &Sim, drops: impl FnMut(&Message) -> bool + Send + 'static) -> u16 {
+    let drops: Drops = Arc::new(Mutex::new(Box::new(drops)));
+    let front = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let back = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    back.connect((Ipv4Addr::LOCALHOST, sim.port())).await.unwrap();
+    let port = front.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut there, mut here) = (vec![0; 65_536], vec![0; 65_536]);
+        let mut client = None;
+        let passes = |packet: &[u8]| !(drops.lock().unwrap())(&Message::decode(packet).unwrap());
+        loop {
+            tokio::select! {
+                Ok((len, from)) = front.recv_from(&mut there) => {
+                    client = Some(from);
+                    if passes(&there[..len]) {
+                        let _ = back.send(&there[..len]).await;
+                    }
+                }
+                Ok(len) = back.recv(&mut here) => {
+                    if let Some(client) = client {
+                        let _ = front.send_to(&here[..len], client).await;
+                    }
+                }
+            }
+        }
+    });
+    port
 }
 
 async fn sim() -> Sim {
@@ -113,6 +151,93 @@ async fn a_lost_write_is_sent_again() {
     sim.set_drop_every(0);
     client.idle(Duration::from_millis(1_200)).await;
     assert_eq!(sim.get(FADER), Some(Value::Float(0.25)));
+}
+
+/// The mixer then holds a value of our own, from the middle of the move.
+#[tokio::test]
+async fn a_lost_end_of_a_move_is_sent_again() {
+    let sim = sim().await;
+    let mut unmutes = 0;
+    let port = losing(&sim, move |m| {
+        let is_last = (m.address == "/ch/01/mix/on" && m.value() == Some(&Value::Int(1)))
+            || (m.address == FADER && m.value() == Some(&Value::Float(0.0)));
+        unmutes += usize::from(is_last);
+        is_last && unmutes <= 2
+    })
+    .await;
+    let mut client = Client::at(port).await;
+    client.synced().await;
+    client.session.set("/ch/01/mix/on", Value::Int(0)).unwrap();
+    client.idle(Duration::from_millis(80)).await;
+    client.session.set("/ch/01/mix/on", Value::Int(1)).unwrap();
+    for position in [0.6, 0.45, 0.3, 0.15, 0.0] {
+        client.session.set(FADER, Value::Float(position)).unwrap();
+        client.idle(Duration::from_millis(16)).await;
+    }
+    client.idle(Duration::from_millis(1_500)).await;
+    assert_eq!(sim.get("/ch/01/mix/on"), Some(Value::Int(1)));
+    assert_eq!(sim.get(FADER), Some(Value::Float(0.0)));
+}
+
+#[tokio::test]
+async fn a_snapshot_is_never_saved_under_the_last_songs_name() {
+    let sim = sim().await;
+    let mut lost = 0;
+    let port = losing(&sim, move |m| {
+        lost += usize::from(m.address == "/-snap/name" && !m.args.is_empty());
+        m.address == "/-snap/name" && !m.args.is_empty() && lost == 1
+    })
+    .await;
+    let mut client = Client::at(port).await;
+    client.synced().await;
+    client.session.set("/-snap/name", Value::Text("New Song".into())).unwrap();
+    client.session.set("/-snap/save", Value::Int(20)).unwrap();
+    client.param("/-snap/20/name", Value::Text("New Song".into())).await;
+    assert_eq!(sim.get("/-snap/20/name"), Some(Value::Text("New Song".into())));
+}
+
+/// Loading right after saving must not load first.
+#[tokio::test]
+async fn a_save_goes_out_before_the_load_after_it() {
+    let sim = sim().await;
+    let mut client = Client::to(&sim).await;
+    client.synced().await;
+    client.session.set(FADER, Value::Float(0.11)).unwrap();
+    client.session.set("/-snap/name", Value::Text("New Song".into())).unwrap();
+    client.session.set("/-snap/save", Value::Int(20)).unwrap();
+    client.session.set("/-snap/load", Value::Int(4)).unwrap();
+    client.idle(Duration::from_millis(600)).await;
+    assert_ne!(sim.get(FADER), Some(Value::Float(0.11)));
+    client.session.set("/-snap/load", Value::Int(20)).unwrap();
+    client.idle(Duration::from_millis(600)).await;
+    assert_eq!(sim.get(FADER), Some(Value::Float(0.11)));
+}
+
+#[tokio::test]
+async fn a_stall_after_connecting_does_not_hide_the_inserts() {
+    let sim = sim().await;
+    let mut client = Client::to(&sim).await;
+    sim.set_silent(true);
+    client.idle(Duration::from_millis(1_500)).await;
+    sim.set_silent(false);
+    client.synced().await;
+    assert!(client.seen.contains_key("/ch/01/insert/fxslot"));
+}
+
+/// It would ask everything two or three times, and slow the network further.
+#[tokio::test]
+async fn it_notices_that_a_fast_network_became_slow() {
+    let sim = sim().await;
+    let mut client = Client::to(&sim).await;
+    client.synced().await;
+    sim.set_delay(300, 100);
+    client.idle(Duration::from_millis(1_500)).await;
+    let before = sim.received();
+    client.session.resync().unwrap();
+    client.idle(Duration::from_millis(50)).await;
+    client.synced().await;
+    let asked = sim.received() - before;
+    assert!(asked < 1_100, "{asked} packets");
 }
 
 #[tokio::test]

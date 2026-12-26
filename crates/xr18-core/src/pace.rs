@@ -96,6 +96,8 @@ pub struct Monitor {
     pings: VecDeque<Option<Duration>>,
     open: Option<Instant>,
     last: Option<Instant>,
+    /// When the first and the newest question were asked that got an answer, since the last interruption.
+    answering: Option<(Instant, Instant)>,
     levels: VecDeque<Instant>,
 }
 
@@ -113,10 +115,22 @@ impl Monitor {
         true
     }
 
-    pub fn answered(&mut self, now: Instant) {
-        if let Some(sent) = self.open.take() {
-            self.note(Some(now - sent));
-        }
+    /// How long the answer took, if one was still expected.
+    pub fn answered(&mut self, now: Instant) -> Option<Duration> {
+        let sent = self.open.take()?;
+        self.answering = Some((self.answering.map_or(sent, |(first, _)| first), sent));
+        self.note(Some(now - sent));
+        Some(now - sent)
+    }
+
+    /// Nothing came for a while, so what was asked meanwhile may be lost.
+    pub fn interrupted(&mut self) {
+        (self.open, self.answering) = (None, None);
+    }
+
+    /// Whether the mixer was answering other questions both before and after this moment.
+    pub fn answered_around(&self, moment: Instant) -> bool {
+        self.answering.is_some_and(|(first, last)| first < moment && moment < last)
     }
 
     fn note(&mut self, ping: Option<Duration>) {
@@ -196,7 +210,8 @@ mod tests {
         let (mut monitor, start) = (Monitor::default(), Instant::now());
         assert_eq!(monitor.health(start, None), None);
         assert!(monitor.due(start) && !monitor.due(start + ms(600)));
-        monitor.answered(start + ms(30));
+        assert_eq!(monitor.answered(start + ms(30)), Some(ms(30)));
+        assert_eq!(monitor.answered(start + ms(31)), None);
         assert!(monitor.due(start + ms(600)));
         // Never answered.
         assert!(monitor.due(start + ms(2_200)));
@@ -206,5 +221,19 @@ mod tests {
         let health = monitor.health(start + ms(460), Some(ms(900))).unwrap();
         assert_eq!((health.usual, health.slowest, health.lost), (Some(30), Some(30), 50));
         assert_eq!((health.level_gap, health.reading), (Some(350), Some(900)));
+    }
+
+    #[test]
+    fn it_knows_when_the_mixer_was_answering() {
+        let (mut monitor, start) = (Monitor::default(), Instant::now());
+        for t in [0, 600] {
+            assert!(monitor.due(start + ms(t)));
+            monitor.answered(start + ms(t + 5));
+        }
+        assert!(
+            monitor.answered_around(start + ms(300)) && !monitor.answered_around(start + ms(700))
+        );
+        monitor.interrupted();
+        assert!(!monitor.answered_around(start + ms(300)));
     }
 }
