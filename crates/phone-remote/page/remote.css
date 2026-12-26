@@ -79,7 +79,7 @@ button {
 
 #remote[data-contact="lost"] #status {
   background: var(--mute);
-  color: var(--on-accent);
+  color: var(--on-mute);
   font-weight: 600;
 }
 
@@ -123,7 +123,7 @@ strong {
 /* Only the mixer's own answer turns this green. */
 #now[data-confirmed="true"] {
   background: var(--signal);
-  color: var(--on-solo);
+  color: var(--on-accent);
 }
 
 #now[data-confirmed="true"] #now-label {
@@ -143,9 +143,9 @@ strong {
   -webkit-line-clamp: 1;
 }
 
+/* Not green: on this page only the mixer's answer is. */
 #next {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--raised);
 }
 
 #next span {

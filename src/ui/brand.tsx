@@ -13,31 +13,38 @@ export function Logo() {
   );
 }
 
-/** How far each light is from you: even steps along the floor, so they crowd together in the distance. */
+/** How far away each piece of tape begins: even steps along the floor, so they crowd together in the distance. */
 const DISTANCES = [8.2, 6.4, 5, 3.9, 3, 2.3, 1.75, 1.3, 1];
 const HORIZON = { x: 40, y: 150 };
+/** Each piece ends this much further away, and is this wide on the floor. */
+const LENGTH = 1.13;
+const WIDTH = 15;
 
-/** Running lights along the edge of a dark stage, which is where the app's blue comes from. */
-export function RunningLights() {
+/** Where a spot on the floor appears, `across` to the side of the line of tape. */
+function seen(distance: number, across: number) {
+  return `${HORIZON.x + (520 + across) / distance},${HORIZON.y + 215 / distance}`;
+}
+
+/** Glow tape along the edge of a dark stage, which is where the app's green comes from. */
+export function GlowTape() {
   return (
-    <svg className="running-lights" viewBox="0 0 600 420" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+    <svg className="glow-tape" viewBox="0 0 600 420" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
       <defs>
-        <radialGradient id="light-glow">
-          <stop className="light-stop" offset="0" stopOpacity="0.55" />
-          <stop className="light-stop" offset="0.35" stopOpacity="0.16" />
-          <stop className="light-stop" offset="1" stopOpacity="0" />
+        <radialGradient id="tape-glow">
+          <stop className="tape-glow" offset="0" stopOpacity="0.3" />
+          <stop className="tape-glow" offset="0.4" stopOpacity="0.08" />
+          <stop className="tape-glow" offset="1" stopOpacity="0" />
         </radialGradient>
       </defs>
       {DISTANCES.map((distance) => {
         const size = 1 / distance;
-        const x = HORIZON.x + 520 * size;
-        const y = HORIZON.y + 215 * size;
+        const middle = 1 / (distance * ((1 + LENGTH) / 2));
+        const far = distance * LENGTH;
         return (
-          <g key={distance} opacity={0.3 + 0.55 * size}>
-            {/* The pool of light on the floor, seen at a low angle. */}
-            <ellipse cx={x} cy={y + 9 * size} rx={150 * size} ry={34 * size} fill="url(#light-glow)" />
-            <circle cx={x} cy={y} r={38 * size} fill="url(#light-glow)" />
-            <circle className="light" cx={x} cy={y} r={6.5 * size} />
+          <g key={distance} opacity={0.3 + 0.6 * size}>
+            {/* The little light it throws on the floor, seen at a low angle. */}
+            <ellipse cx={HORIZON.x + 520 * middle} cy={HORIZON.y + 215 * middle} rx={120 * size} ry={34 * size} fill="url(#tape-glow)" />
+            <polygon className="tape" points={[seen(distance, -WIDTH), seen(distance, WIDTH), seen(far, WIDTH), seen(far, -WIDTH)].join(" ")} />
           </g>
         );
       })}

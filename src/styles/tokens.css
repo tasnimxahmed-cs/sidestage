@@ -1,47 +1,60 @@
 /*
  * Design tokens. Every color, size and radius in the app comes from here.
  *
- * The accent is the blue of backstage running lights: bright enough to find,
- * dim enough to keep your night vision. Red, yellow and green are reserved for
- * mute, solo and signal, as on every desk.
+ * The accent is the pale green of the glow tape that marks the edges of a dark
+ * stage. It is for what you can touch or have chosen. Sound is a deeper green,
+ * so a meter never looks like a control. Large areas are never filled with
+ * either: this is used in the dark. Red is mute and yellow is solo, as on
+ * every desk. Blue is for how far something is turned down, and for a file.
  */
 :root {
   color-scheme: dark;
 
-  --floor: #1c2130;
-  --surface: #282e40;
-  --raised: #363e54;
-  --well: #161a26;
-  --edge: #465069;
+  --floor: #060908;
+  --surface: #111715;
+  --raised: #202a26;
+  --well: #020403;
+  --edge: #3b4a44;
 
-  --text: #f3f5fa;
-  --text-quiet: #b0b9cd;
-  --on-accent: #10182b;
+  --text: #eef4f0;
+  --text-quiet: #a2b1a9;
+  --on-accent: #04140b;
 
-  --accent: #86b7ff;
-  --mute: #ff7a70;
-  --solo: #ffd45c;
+  --accent: #9be8b4;
+  /* Behind something large that is chosen or comes next. */
+  --accent-dim: #17392a;
+  --mute: #ff7468;
+  --on-mute: #1f0503;
+  --solo: #ffd257;
   --on-solo: #221a00;
-  --signal: #4fd3a0;
-  --signal-warm: #ffd45c;
-  --signal-hot: #ff6459;
+  --signal: #22b573;
+  --signal-warm: #ffd257;
+  --signal-hot: #ff5a4d;
+  --reduction: #8fb4ff;
+  --file: #8fb4ff;
+  --file-dim: #15213c;
 
-  --handle: #eef1f8;
-  --handle-line: #3a4460;
+  --handle: #eef4f0;
+  --handle-line: #33443c;
+
+  /* Behind a dialog, and under a fader's handle. */
+  --shade: rgb(0 0 0 / 0.72);
+  --shadow: rgb(0 0 0 / 0.55);
 
   /* The mixer's own eight label colors, tuned for dark text on top. */
-  --label-0: #59637d;
+  --on-label: #0d1411;
+  --label-0: #4a5a53;
   --label-1: #ff8a80;
-  --label-2: #7fdd95;
+  --label-2: #8bdc6a;
   --label-3: #ffdc73;
-  --label-4: #8fb6ff;
+  --label-4: #8fb4ff;
   --label-5: #f3a0e6;
-  --label-6: #7fdfe6;
-  --label-7: #f3f5fa;
+  --label-6: #74dbe8;
+  --label-7: #eef4f0;
 
   /* A QR code is dark on light in both themes, or a camera does not read it. */
   --code-paper: #ffffff;
-  --code-ink: #10182b;
+  --code-ink: #04140b;
 
   --font: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
   --size-small: 0.8125rem;
@@ -62,24 +75,31 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --floor: #dfe4ee;
-  --surface: #f6f8fc;
-  --raised: #d5dcea;
-  --well: #cdd5e4;
-  --edge: #a4afc5;
+  --floor: #dbe3de;
+  --surface: #f5f9f6;
+  --raised: #d0dbd5;
+  --well: #c7d3cc;
+  --edge: #9bada3;
 
-  --text: #1a2134;
-  --text-quiet: #4c5771;
+  --text: #12201a;
+  --text-quiet: #46574e;
   --on-accent: #ffffff;
 
-  --accent: #1f5fc4;
-  --mute: #c9302a;
+  --accent: #0b5233;
+  --accent-dim: #bfe3cd;
+  --mute: #c4302a;
+  --on-mute: #ffffff;
   --solo: #f0b91a;
-  --signal: #189a69;
+  --signal: #158352;
   --signal-warm: #dda400;
   --signal-hot: #d8332a;
+  --reduction: #2f66c9;
+  --file: #1f5fc4;
+  --file-dim: #e0e9fb;
 
   --handle: #ffffff;
-  --handle-line: #4c5771;
-  --label-0: #b9c2d5;
+  --handle-line: #46574e;
+  --shade: rgb(10 22 16 / 0.55);
+  --shadow: rgb(10 22 16 / 0.3);
+  --label-0: #b0bfb7;
 }

@@ -212,7 +212,7 @@ h2 {
   padding: 10px 16px;
   border-radius: var(--radius-medium);
   background: var(--mute);
-  color: var(--on-accent);
+  color: var(--on-mute);
 }
 
 .solo-bar {
@@ -793,6 +793,11 @@ ul.lineup-list {
   padding: 0 16px;
 }
 
+.segments-main .segment[aria-current="true"] {
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
 .toggle {
   height: 32px;
   padding: 0 12px;
@@ -817,6 +822,7 @@ ul.lineup-list {
 
 .toggle-mute[aria-pressed="true"] {
   background: var(--mute);
+  color: var(--on-mute);
 }
 
 .toggle-solo[aria-pressed="true"],
@@ -845,7 +851,13 @@ ul.lineup-list {
 }
 
 .button:disabled {
-  opacity: 0.45;
+  opacity: 0.55;
+}
+
+/* A dimmed green still looks like something to press. */
+.button-primary:disabled {
+  background: var(--raised);
+  color: var(--text);
 }
 
 .field {
@@ -973,7 +985,7 @@ ul.lineup-list {
   padding: 0 3px;
   border-radius: var(--radius-medium);
   background: var(--label);
-  color: var(--label-text, #161b29);
+  color: var(--label-text, var(--on-label));
   font-weight: 700;
   font-size: var(--size-small);
   line-height: 1.1;
@@ -1118,7 +1130,7 @@ ul.lineup-list {
   transform: translate(-50%, 50%);
   border-radius: 13px;
   background: linear-gradient(var(--handle-line), var(--handle-line)) center / 58% 3px no-repeat, var(--handle);
-  box-shadow: 0 3px 8px rgb(0 0 0 / 0.35);
+  box-shadow: 0 3px 8px var(--shadow);
 }
 
 .strip[data-sending="true"] .fader-handle {
@@ -1171,7 +1183,7 @@ ul.lineup-list {
 }
 
 .meter-reduction .meter-cover {
-  background: var(--accent);
+  background: var(--reduction);
   transform: scaleY(0);
 }
 
@@ -1598,7 +1610,7 @@ input.param-value {
 
 .reduction-bar > div {
   height: 100%;
-  background: var(--accent);
+  background: var(--reduction);
   transform: scaleX(0);
   transform-origin: left;
 }
@@ -2333,8 +2345,12 @@ input.param-value {
 
 .snapshot-next:not(:disabled),
 .snapshot-next:hover:not(:disabled) {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accent-dim);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.snapshot-next:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-dim), var(--accent) 14%);
 }
 
 .snapshot-jump:disabled {
@@ -2342,8 +2358,12 @@ input.param-value {
 }
 
 .snapshot-now > span,
-.snapshot-jump:not(.snapshot-next) > span {
+.snapshot-jump > span {
   color: var(--text-quiet);
+}
+
+.snapshot-next:not(:disabled) > span {
+  color: var(--accent);
 }
 
 .snapshot-bar {
@@ -2745,7 +2765,7 @@ input.param-value {
   padding: 12px 16px;
   border-radius: var(--radius-medium);
   background: var(--mute);
-  color: var(--on-accent);
+  color: var(--on-mute);
 }
 
 .file-body {
@@ -2934,7 +2954,7 @@ input.param-value {
 
 /* A blue frame around everything, so a file is never mistaken for the mixer. */
 .app-editing {
-  box-shadow: inset 0 0 0 4px var(--accent);
+  box-shadow: inset 0 0 0 4px var(--file);
 }
 
 .edit-name {
@@ -2959,8 +2979,8 @@ input.param-value {
   margin: 0 var(--pad) 8px;
   padding: 6px 14px;
   border-radius: var(--radius-small);
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--file-dim);
+  color: var(--file);
   font-weight: 650;
 }
 
@@ -2992,7 +3012,7 @@ input.param-value {
   background: var(--well);
 }
 
-.brand > :not(.running-lights) {
+.brand > :not(.glow-tape) {
   position: relative;
 }
 
@@ -3039,7 +3059,7 @@ input.param-value {
   font-size: var(--size-small);
 }
 
-.running-lights {
+.glow-tape {
   position: absolute;
   inset: auto 0 0;
   width: 100%;
@@ -3047,8 +3067,8 @@ input.param-value {
   overflow: visible;
 }
 
-.light,
-.light-stop {
+.tape,
+.tape-glow {
   fill: var(--accent);
   stop-color: var(--accent);
 }
@@ -3120,7 +3140,7 @@ input.param-value {
   border-radius: var(--radius-large);
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 20px 60px rgb(0 0 0 / 0.45);
+  box-shadow: 0 0 0 1px var(--edge), 0 20px 60px var(--shadow);
 }
 
 .dialog .identity {
@@ -3140,7 +3160,7 @@ input.param-value {
 }
 
 .dialog::backdrop {
-  background: rgb(10 13 22 / 0.6);
+  background: var(--shade);
 }
 
 .dialog form {
@@ -3193,7 +3213,7 @@ input.param-value {
     bottom: auto;
     margin-left: auto;
   }
-  .running-lights {
+  .glow-tape {
     display: none;
   }
 }

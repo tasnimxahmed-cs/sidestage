@@ -5,7 +5,7 @@ import { recall, remember } from "../lib/prefs";
 import { settings } from "../lib/settings";
 import { mixer, useStatus } from "../lib/store";
 import type { FileInfo, MixerInfo } from "../lib/types";
-import { Logo, RunningLights } from "../ui/brand";
+import { Logo, GlowTape } from "../ui/brand";
 import { GearIcon } from "./settings";
 
 /** Once each time the app starts. Someone who disconnects wants to stay disconnected. */
@@ -61,7 +61,7 @@ export function ConnectView({ onEdit, onSettings }: { onEdit(): void; onSettings
   return (
     <main className="connect">
       <header className="brand">
-        <RunningLights />
+        <GlowTape />
         <Logo />
         <div className="brand-words">
           <p className="brand-name">Sidestage</p>
